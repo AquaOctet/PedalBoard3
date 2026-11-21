@@ -322,7 +322,8 @@ private:
 std::unique_ptr<juce::Component> makeAudioDevicesPanel(AppContext& ctx, juce::Value& testTone)
 {
     // Our own panel on the device manager (UI chrome U6), not JUCE's selector.
-    return std::make_unique<AudioSettingsPanel>(*ctx.audioEngine.getDeviceManager(), testTone);
+    return std::make_unique<AudioSettingsPanel>(
+        *ctx.audioEngine.getDeviceManager(), testTone, ctx.audioEngine.getSendBus(), ctx.preferences);
 }
 
 std::unique_ptr<juce::Component> makeMidiSettingsPanel(AppContext& ctx)

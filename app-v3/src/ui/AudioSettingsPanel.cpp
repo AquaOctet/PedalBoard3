@@ -14,12 +14,15 @@ namespace pedalboard3::ui
 namespace
 {
 
-constexpr int kWidth = 560;
-constexpr int kHeight = 510;
-constexpr int kPad = 14;
 constexpr int kGap = 12;
 constexpr int kCaptionHeight = 18;
 constexpr int kFieldHeight = 28;
+constexpr int kWidth = 560;
+// 510 before the Send section (#154), which adds a caption, a field, its
+// status line and a gap. Without the extra height the Test Tone row below it
+// is laid out past the bottom edge and simply never appears.
+constexpr int kHeight = 510 + kCaptionHeight + kFieldHeight + 18 + 4 + kGap;
+constexpr int kPad = 14;
 constexpr int kChipWidth = 44;
 constexpr int kChipGap = 6;
 constexpr int kMeterHeight = 6;
@@ -73,8 +76,11 @@ float meterProportion(float gain)
 
 } // namespace
 
-AudioSettingsPanel::AudioSettingsPanel(juce::AudioDeviceManager& devices, juce::Value& testTone)
-    : devices_(devices), inputLevel_(devices.getInputLevelGetter())
+AudioSettingsPanel::AudioSettingsPanel(juce::AudioDeviceManager& devices,
+                                       juce::Value& testTone,
+                                       engine::SendBus& send,
+                                       session::Preferences& preferences)
+    : devices_(devices), send_(send), preferences_(preferences), inputLevel_(devices.getInputLevelGetter())
 {
     setOpaque(true);
 
@@ -83,7 +89,9 @@ AudioSettingsPanel::AudioSettingsPanel(juce::AudioDeviceManager& devices, juce::
     styleCaption(inputCaption_, "Input");
     styleCaption(formatCaption_, "Format");
     styleCaption(toneCaption_, "Test Tone");
-    for (auto* caption : {&driverCaption_, &outputCaption_, &inputCaption_, &formatCaption_, &toneCaption_})
+    styleCaption(sendCaption_, "Send");
+    for (auto* caption :
+         {&driverCaption_, &outputCaption_, &inputCaption_, &formatCaption_, &sendCaption_, &toneCaption_})
         addAndMakeVisible(caption);
 
     driverBox_.onChange = [this]
@@ -165,6 +173,19 @@ AudioSettingsPanel::AudioSettingsPanel(juce::AudioDeviceManager& devices, juce::
     addAndMakeVisible(toneButton_);
     addAndMakeVisible(toneHint_);
 
+    // The send (#154): a second device the board is also played out of, so
+    // another application can take it while you keep monitoring on the first.
+    rebuildSendTargets();
+    sendBox_.onChange = [this] { applySend(sendBox_.getSelectedId()); };
+    sendStatus_.setFont(fonts::ui(12.0f));
+    sendStatus_.setColour(juce::Label::textColourId, tokens::fgMuted);
+    sendStatus_.setBorderSize({});
+    // Set here as well as on the timer: a panel that has not ticked yet would
+    // otherwise show an empty line where the explanation goes.
+    sendStatus_.setText(audiosettings::sendStatusText(send_.isRunning(), 0, 0, 0, 0), juce::dontSendNotification);
+    addAndMakeVisible(sendBox_);
+    addAndMakeVisible(sendStatus_);
+
     closeButton_.getProperties().set(Pb3LookAndFeel::kOutlineButton, true);
     closeButton_.onClick = [this]
     {
@@ -208,6 +229,81 @@ void AudioSettingsPanel::timerCallback()
         shownLevel_ = level;
         repaint(meterArea_);
     }
+
+    // The send's counters move on the audio thread, so the only way to show
+    // them is to look. Setting the same text again is a no-op in JUCE, so
+    // this costs a string compare while nothing is drifting.
+    const auto stats = send_.stats();
+    sendStatus_.setText(
+        audiosettings::sendStatusText(send_.isRunning(), stats.underruns, stats.overruns, stats.drops, stats.inserts),
+        juce::dontSendNotification);
+}
+
+void AudioSettingsPanel::rebuildSendTargets()
+{
+    sendTargets_ = engine::SendBus::availableTargets();
+
+    sendBox_.clear(juce::dontSendNotification);
+    sendBox_.addItem("Off", 1);
+
+    const auto savedType = preferences_.getSendDeviceType();
+    const auto savedName = preferences_.getSendDeviceName();
+    int selected = 1;
+
+    for (size_t i = 0; i < sendTargets_.size(); ++i)
+    {
+        const auto& target = sendTargets_[i];
+        // The type is in the label because the same interface shows up under
+        // several of them, and which one is chosen changes the latency and
+        // whether it can be opened alongside the board at all.
+        const auto id = static_cast<int>(i) + 2;
+        sendBox_.addItem(target.deviceName + "  (" + target.typeName + ")", id);
+        if (target.typeName == savedType && target.deviceName == savedName)
+            selected = id;
+    }
+
+    sendBox_.setSelectedId(selected, juce::dontSendNotification);
+}
+
+void AudioSettingsPanel::applySend(int selectedId)
+{
+    if (selectedId <= 1)
+    {
+        send_.stop();
+        preferences_.setSendDevice({}, {});
+        error_.setText({}, juce::dontSendNotification);
+        return;
+    }
+
+    const auto index = static_cast<size_t>(selectedId - 2);
+    if (index >= sendTargets_.size())
+        return;
+
+    const auto& target = sendTargets_[index];
+
+    // The send has to run at the board's rate: it does not resample, and a
+    // mismatch is refused rather than sent at the wrong pitch.
+    auto* device = devices_.getCurrentAudioDevice();
+    const auto rate = device != nullptr ? device->getCurrentSampleRate() : 0.0;
+    if (rate <= 0.0)
+    {
+        error_.setText("Open an audio device before choosing a send.", juce::dontSendNotification);
+        sendBox_.setSelectedId(1, juce::dontSendNotification);
+        return;
+    }
+
+    if (const auto failure = send_.start(target.typeName, target.deviceName, rate); failure.isNotEmpty())
+    {
+        // In the panel's own error line, in red, like a device that will not
+        // open -- not an alert over the top of it.
+        error_.setText(failure, juce::dontSendNotification);
+        sendBox_.setSelectedId(1, juce::dontSendNotification);
+        preferences_.setSendDevice({}, {});
+        return;
+    }
+
+    error_.setText({}, juce::dontSendNotification);
+    preferences_.setSendDevice(target.typeName, target.deviceName);
 }
 
 void AudioSettingsPanel::refresh()
@@ -417,6 +513,14 @@ void AudioSettingsPanel::resized()
 
     auto footer = area.removeFromBottom(kButtonHeight);
     closeButton_.setBounds(footer.removeFromRight(96));
+
+    area.removeFromTop(kGap);
+    sendCaption_.setBounds(area.removeFromTop(kCaptionHeight));
+    sendBox_.setBounds(area.removeFromTop(kFieldHeight));
+    area.removeFromTop(4);
+    sendStatus_.setBounds(area.removeFromTop(18));
+    area.removeFromTop(kGap);
+
     toneCaption_.setBounds(area.removeFromTop(kCaptionHeight));
     toneButton_.setBounds(area.removeFromTop(kFieldHeight).removeFromLeft(200));
     area.removeFromTop(4);

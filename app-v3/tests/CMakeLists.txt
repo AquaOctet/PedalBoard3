@@ -13,6 +13,7 @@
 
 set(PB3_TEST_SOURCES
     support/RealSettingsGuard.cpp
+    unit/engine/SendCorrection_test.cpp
     unit/engine/PeakLevel_test.cpp
     unit/engine/MasterMute_test.cpp
     unit/engine/OutputSanitiser_test.cpp

@@ -145,6 +145,13 @@ public:
     bool getCloseToTray();
     void setCloseToTray(bool enabled);
 
+    // The second device the board is also played out of (#154). Two keys
+    // rather than one joined string, because a device name is free text and
+    // may hold whatever separator we picked. Empty type means no send.
+    juce::String getSendDeviceType();
+    juce::String getSendDeviceName();
+    void setSendDevice(const juce::String& typeName, const juce::String& deviceName);
+
     // The Settings switch for each optional feature (plan
     // docs/plans/2026-09-12-002-feat-optional-features-plan.md, KD2 / KD3):
     // "feature.<key>", session::enabledByDefault until the user sets it.

@@ -43,9 +43,24 @@ void App::initialise(const juce::String& /*commandLine*/)
     else if (auto* dm = engine->getDeviceManager())
     {
         if (auto* device = dm->getCurrentAudioDevice())
+        {
             juce::Logger::writeToLog("Pedalboard 3: audio device " + device->getName() + ", " +
                                      juce::String(static_cast<int>(device->getCurrentSampleRate())) + " Hz, " +
                                      juce::String(device->getCurrentBufferSizeSamples()) + " samples");
+
+            // The send from last time (#154). It is not an error for this to
+            // fail: the device may be gone, or busy, or running at another
+            // rate, and none of that should stop the board loading. It is
+            // logged, and Audio Settings shows it as off.
+            const auto sendType = preferences->getSendDeviceType();
+            const auto sendName = preferences->getSendDeviceName();
+            if (sendType.isNotEmpty() && sendName.isNotEmpty())
+            {
+                const auto failure = engine->getSendBus().start(sendType, sendName, device->getCurrentSampleRate());
+                juce::Logger::writeToLog(failure.isEmpty() ? "Pedalboard 3: sending to " + sendName
+                                                           : "Pedalboard 3: send off - " + failure);
+            }
+        }
     }
 
     pluginHost = std::make_unique<engine::PluginHost>();

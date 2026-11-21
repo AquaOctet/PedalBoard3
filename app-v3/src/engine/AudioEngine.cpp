@@ -26,7 +26,10 @@ AudioEngine::Result AudioEngine::initialise(const juce::XmlElement* savedState)
                                                /*selectDefaultDeviceOnFailure*/ true);
 
     player_.setProcessor(runtime_.get());
-    deviceManager_.addAudioCallback(&player_);
+    // The tap, not the player: it forwards every call to the player and then
+    // copies the output the player has just written. Registering a second
+    // callback instead would hand it a scratch buffer and send silence.
+    deviceManager_.addAudioCallback(&sendBus_.tapFor(player_));
     deviceManager_.addChangeListener(this);
     initialised_ = true;
 
@@ -49,7 +52,8 @@ void AudioEngine::shutdown()
         return;
 
     deviceManager_.removeChangeListener(this);
-    deviceManager_.removeAudioCallback(&player_);
+    sendBus_.stop();
+    deviceManager_.removeAudioCallback(&sendBus_.tapFor(player_));
     player_.setProcessor(nullptr);
     deviceManager_.closeAudioDevice();
     initialised_ = false;
