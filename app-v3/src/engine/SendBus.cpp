@@ -69,7 +69,7 @@ private:
     SendBus& owner_;
 };
 
-SendBus::SendBus()
+SendBus::SendBus(juce::AudioDeviceManager& host) : host_(host)
 {
     ring_.setSize(kChannels, kRingFrames);
     ring_.clear();
@@ -99,13 +99,14 @@ juce::String SendBus::start(const juce::String& typeName, const juce::String& de
 {
     stop();
 
-    juce::AudioDeviceManager probe;
+    // The host's types, not a second manager's. getAvailableDeviceTypes()
+    // scans once and remembers, so by the time anything can call this the
+    // scan has already happened and no driver is reopened to find a name.
     juce::AudioIODeviceType* chosen = nullptr;
-    for (auto* type : probe.getAvailableDeviceTypes())
+    for (auto* type : host_.getAvailableDeviceTypes())
     {
         if (type->getTypeName() != typeName)
             continue;
-        type->scanForDevices();
         chosen = type;
         break;
     }
@@ -287,10 +288,18 @@ std::vector<SendBus::Target> SendBus::availableTargets()
 {
     std::vector<Target> targets;
 
-    juce::AudioDeviceManager probe;
-    for (auto* type : probe.getAvailableDeviceTypes())
+    // Whatever the board is playing through right now is left untouched. A
+    // second AudioDeviceManager here, which is what this used to build, would
+    // scan every driver from scratch on every open of the Audio Devices
+    // dialog -- including the ASIO one already open as the board's output.
+    const auto* current = host_.getCurrentAudioDevice();
+    const auto liveType = current != nullptr ? current->getTypeName() : juce::String();
+
+    for (auto* type : host_.getAvailableDeviceTypes())
     {
-        type->scanForDevices();
+        if (type->getTypeName() != liveType)
+            type->scanForDevices();
+
         for (const auto& name : type->getDeviceNames(false))
             targets.push_back({type->getTypeName(), name});
     }

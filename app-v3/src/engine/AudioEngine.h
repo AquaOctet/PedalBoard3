@@ -140,7 +140,9 @@ private:
     juce::ChangeBroadcaster testToneBroadcaster_;
     juce::AudioDeviceManager deviceManager_;
     juce::AudioProcessorPlayer player_;
-    SendBus sendBus_;
+    // After deviceManager_ on purpose: the send reuses its device types
+    // rather than scanning every driver again, so it needs it constructed.
+    SendBus sendBus_{deviceManager_};
     std::unique_ptr<AudioGraphRuntime> runtime_;
 
     bool initialised_{false};

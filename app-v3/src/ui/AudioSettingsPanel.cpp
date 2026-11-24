@@ -241,7 +241,7 @@ void AudioSettingsPanel::timerCallback()
 
 void AudioSettingsPanel::rebuildSendTargets()
 {
-    sendTargets_ = engine::SendBus::availableTargets();
+    sendTargets_ = send_.availableTargets();
 
     sendBox_.clear(juce::dontSendNotification);
     sendBox_.addItem("Off", 1);

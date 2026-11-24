@@ -30,7 +30,9 @@ namespace pedalboard3::engine
 class SendBus
 {
 public:
-    SendBus();
+    // `host` is the manager driving the board. Its device types are reused
+    // rather than scanned again: see availableTargets().
+    explicit SendBus(juce::AudioDeviceManager& host);
     ~SendBus();
 
     // The callback to give AudioDeviceManager instead of `inner`. Lives as
@@ -73,12 +75,18 @@ public:
     };
 
     // Every output on every device type, in the order JUCE reports them.
-    // Message thread: it scans.
-    static std::vector<Target> availableTargets();
+    //
+    // Message thread: it rescans every driver EXCEPT the one the board is
+    // currently playing through, so a cable plugged in since launch still
+    // appears while the live driver is left alone. ASIO drivers are commonly
+    // single-client, and rescanning the one in use can fail or interrupt it.
+    std::vector<Target> availableTargets();
 
 private:
     class Tap;
     class Output;
+
+    juce::AudioDeviceManager& host_;
 
     void pushFromTap(const float* const* channels, int numChannels, int numSamples) noexcept;
     void pullForSend(float* const* channels, int numChannels, int numSamples) noexcept;
