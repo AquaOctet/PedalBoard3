@@ -54,7 +54,10 @@ std::vector<browser::Entry> browserEntries(AppContext& ctx);
 //
 // Threading: message thread only. Listens to the known plugin list (a scan
 // adds plugins) and to Session (an add refreshes the recents).
-class PluginBrowser : public juce::Component, private juce::ListBoxModel, private juce::ChangeListener
+class PluginBrowser : public juce::Component,
+                      private juce::ListBoxModel,
+                      private juce::ChangeListener,
+                      private juce::ScrollBar::Listener
 {
 public:
     explicit PluginBrowser(AppContext& ctx);
@@ -63,6 +66,11 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress&) override;
+
+    // Scrolls the list, for the UI snapshot tool: the pinned section heading
+    // (#143) is indistinguishable from the real one until something has
+    // scrolled under it.
+    void scrollListTo(int pixels);
 
     // Installed by MainWindow's root component.
     std::function<void()> onCollapse; // the three-bar toggle
@@ -79,8 +87,18 @@ private:
         juce::String sharedFormat;
     };
 
+    // The section heading pinned to the top of the list while its rows scroll
+    // under it (#143). In a short window three headings were on screen at once
+    // and scrolling moved you heading to heading; now exactly one is always
+    // there, saying which list you are in.
+    class StickyHeader;
+
     int getNumRows() override;
     void paintListBoxItem(int rowNumber, juce::Graphics&, int width, int height, bool rowIsSelected) override;
+    // Shared by the real header rows and the pinned one, so they cannot drift.
+    void paintHeaderRow(const Row& row, juce::Graphics&, int width, int height) const;
+    void scrollBarMoved(juce::ScrollBar*, double) override;
+    void updateSticky(); // which heading is pinned, and how far it has been pushed
     void listBoxItemDoubleClicked(int row, const juce::MouseEvent&) override;
     juce::var getDragSourceDescription(const juce::SparseSet<int>& rowsToDescribe) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -98,6 +116,7 @@ private:
     juce::TextEditor search_;
     SegmentedControl filter_;
     juce::ListBox list_;
+    std::unique_ptr<StickyHeader> sticky_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginBrowser)
 };

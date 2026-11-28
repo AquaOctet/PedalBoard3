@@ -28,6 +28,54 @@ struct Group
     std::vector<Entry> entries;
 };
 
+// Which section heading is pinned to the top of a scrolled list, and how far
+// the next heading has pushed it up (#143).
+struct StickyHeading
+{
+    int row{-1};   // the heading row to pin; -1 pins nothing
+    int offset{0}; // 0 at rest, negative while the next heading pushes it off
+};
+
+// `headers[i]` is true when row i is a section heading; `viewY` is the
+// viewport's scroll position in pixels. Nothing is pinned for an empty list or
+// a scroll position above the first heading -- a search that matched nothing
+// has no sections at all.
+//
+// The push matters: without it the pinned title would swap abruptly as each
+// section arrived. Once the next heading is within one row of the top it
+// carries the current one up with it, so the list reads as continuous.
+inline StickyHeading stickyHeadingFor(const std::vector<bool>& headers, int viewY, int rowHeight)
+{
+    if (rowHeight <= 0 || headers.empty() || viewY < 0)
+        return {};
+
+    StickyHeading result;
+    const int first = std::min(viewY / rowHeight, static_cast<int>(headers.size()) - 1);
+
+    for (int i = first; i >= 0; --i)
+    {
+        if (headers[static_cast<size_t>(i)])
+        {
+            result.row = i;
+            break;
+        }
+    }
+
+    if (result.row < 0)
+        return {};
+
+    for (size_t i = static_cast<size_t>(result.row) + 1; i < headers.size(); ++i)
+    {
+        if (!headers[i])
+            continue;
+        if (const int top = static_cast<int>(i) * rowHeight - viewY; top < rowHeight)
+            result.offset = top - rowHeight;
+        break;
+    }
+
+    return result;
+}
+
 inline constexpr int kMaxRecents = 8;
 inline const juce::String kAllChip{"All"};
 inline const juce::String kBuiltInChip{"Built-in"};

@@ -184,3 +184,70 @@ TEST_CASE("BrowserModel: a filter that is no longer offered falls back to All", 
     REQUIRE(browser::keepOrResetChip(after, "Reverb") == browser::kAllChip);
     REQUIRE(browser::keepOrResetChip({}, "Reverb") == browser::kAllChip);
 }
+
+// The sticky section heading (#143). Rows: a heading, three plugins, a second
+// heading, three plugins, a third heading, two plugins -- the shape of the
+// real browser, which is what made a short window unusable.
+namespace
+{
+const std::vector<bool> kSections{true, false, false, false, true, false, false, false, true, false, false};
+constexpr int kRow = 26;
+} // namespace
+
+TEST_CASE("BrowserModel: the first heading is pinned before anything scrolls", "[ui][browser]")
+{
+    const auto pinned = browser::stickyHeadingFor(kSections, 0, kRow);
+    REQUIRE(pinned.row == 0);
+    REQUIRE(pinned.offset == 0); // resting: it sits exactly over the real one
+}
+
+TEST_CASE("BrowserModel: the heading above the viewport is the one pinned", "[ui][browser]")
+{
+    // Scrolled to row 2, which is under the first heading.
+    REQUIRE(browser::stickyHeadingFor(kSections, 2 * kRow, kRow).row == 0);
+    // Scrolled to row 6, under the second.
+    REQUIRE(browser::stickyHeadingFor(kSections, 6 * kRow, kRow).row == 4);
+    // Scrolled past the last heading.
+    REQUIRE(browser::stickyHeadingFor(kSections, 10 * kRow, kRow).row == 8);
+}
+
+TEST_CASE("BrowserModel: the next heading pushes the pinned one off", "[ui][browser]")
+{
+    // Row 4 is the next heading. Once it is within one row of the top it
+    // carries the pinned heading up rather than replacing it abruptly, so the
+    // offset goes negative and reaches exactly -kRow as they swap.
+    const auto approaching = browser::stickyHeadingFor(kSections, 3 * kRow + 10, kRow);
+    REQUIRE(approaching.row == 0);
+    REQUIRE(approaching.offset == -10);
+
+    const auto swapping = browser::stickyHeadingFor(kSections, 4 * kRow - 1, kRow);
+    REQUIRE(swapping.row == 0);
+    REQUIRE(swapping.offset == -(kRow - 1));
+
+    // One pixel further and the next heading is the pinned one, back at rest.
+    const auto swapped = browser::stickyHeadingFor(kSections, 4 * kRow, kRow);
+    REQUIRE(swapped.row == 4);
+    REQUIRE(swapped.offset == 0);
+}
+
+TEST_CASE("BrowserModel: a heading well clear of the top is not pushed", "[ui][browser]")
+{
+    // Only the heading actually arriving pushes. Sitting mid-section the
+    // pinned heading must not creep upwards.
+    REQUIRE(browser::stickyHeadingFor(kSections, 1 * kRow, kRow).offset == 0);
+    REQUIRE(browser::stickyHeadingFor(kSections, 2 * kRow, kRow).offset == 0);
+}
+
+TEST_CASE("BrowserModel: nothing is pinned when there are no sections", "[ui][browser]")
+{
+    // A search that matched nothing, and a list of rows with no heading at
+    // all: pinning row 0 regardless would print a plugin name as a heading.
+    REQUIRE(browser::stickyHeadingFor({}, 0, kRow).row == -1);
+    REQUIRE(browser::stickyHeadingFor({false, false, false}, 0, kRow).row == -1);
+}
+
+TEST_CASE("BrowserModel: degenerate geometry pins nothing rather than dividing by zero", "[ui][browser]")
+{
+    REQUIRE(browser::stickyHeadingFor(kSections, 0, 0).row == -1);
+    REQUIRE(browser::stickyHeadingFor(kSections, -40, kRow).row == -1);
+}
