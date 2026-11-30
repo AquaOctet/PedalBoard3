@@ -29,6 +29,9 @@ add_library(pb3_engine_core STATIC
     TransportMath.h
     DiskThread.h
     Recordings.h
+    SendBus.cpp
+    SendBus.h
+    SendCorrection.h
     TakeWriter.cpp
     TakeWriter.h
     BypassableInstance.cpp
@@ -93,6 +96,7 @@ pb3_apply_strict_warnings(pb3_engine_core
     AudioGraphRuntime.cpp
     BypassableInstance.cpp
     Transport.cpp
+    SendBus.cpp
     TakeWriter.cpp
     PluginHost.cpp
     PluginScanner.cpp

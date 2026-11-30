@@ -2,6 +2,9 @@
 
 #include "AudioSettingsModel.h"
 
+#include "engine/SendBus.h"
+#include "session/Preferences.h"
+
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -32,7 +35,10 @@ namespace pedalboard3::ui
 class AudioSettingsPanel : public juce::Component, private juce::ChangeListener, private juce::Timer
 {
 public:
-    AudioSettingsPanel(juce::AudioDeviceManager& devices, juce::Value& testTone);
+    AudioSettingsPanel(juce::AudioDeviceManager& devices,
+                       juce::Value& testTone,
+                       engine::SendBus& send,
+                       session::Preferences& preferences);
     ~AudioSettingsPanel() override;
 
     void paint(juce::Graphics&) override;
@@ -49,10 +55,15 @@ private:
                       const juce::BigInteger& active,
                       bool input);
     void toggleChannels(const audiosettings::ChannelPair& pair, bool input);
+    void rebuildSendTargets();      // the device list, as JUCE reports it now
+    void applySend(int selectedId); // start, stop and remember
     // Hands `setup` to the device manager and shows what went wrong, if anything.
     void apply(const juce::AudioDeviceManager::AudioDeviceSetup& setup);
 
     juce::AudioDeviceManager& devices_;
+    engine::SendBus& send_;
+    session::Preferences& preferences_;
+    std::vector<engine::SendBus::Target> sendTargets_;
     juce::AudioDeviceManager::LevelMeter::Ptr inputLevel_;
 
     juce::Label driverCaption_;
@@ -60,11 +71,14 @@ private:
     juce::Label inputCaption_;
     juce::Label formatCaption_;
     juce::Label toneCaption_;
+    juce::Label sendCaption_;
     juce::ComboBox driverBox_;
     juce::ComboBox outputBox_;
     juce::ComboBox inputBox_;
     juce::ComboBox rateBox_;
     juce::ComboBox bufferBox_;
+    juce::ComboBox sendBox_;
+    juce::Label sendStatus_;
     juce::TextButton controlPanel_{"Control Panel..."};
     std::vector<std::unique_ptr<juce::TextButton>> outputChips_;
     std::vector<std::unique_ptr<juce::TextButton>> inputChips_;

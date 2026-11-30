@@ -36,6 +36,29 @@ inline int directionLatencySamples(int reported, int bufferSize)
     return reported > 0 ? reported : bufferSize;
 }
 
+// What the Send row says underneath its device (#154).
+//
+// Corrections are the ordinary cost of two clocks disagreeing and are
+// inaudible one at a time, so they are reported as a count rather than a
+// warning. Underruns and overruns are audible, so they are named separately:
+// "it glitched" should have an answer here rather than a shrug.
+inline juce::String sendStatusText(bool running, int underruns, int overruns, int drops, int inserts)
+{
+    if (!running)
+        return "Off. The board plays only to the output above.";
+
+    const int glitches = underruns + overruns;
+    const int corrections = drops + inserts;
+
+    juce::String text = "Sending";
+    if (corrections > 0)
+        text += ", " + juce::String(corrections) + (corrections == 1 ? " clock correction" : " clock corrections");
+    if (glitches > 0)
+        text += ", " + juce::String(glitches) + (glitches == 1 ? " dropout" : " dropouts");
+
+    return text;
+}
+
 // A sample rate as its field shows it: "44.1 kHz", "48 kHz".
 inline juce::String rateText(double sampleRate)
 {

@@ -393,6 +393,30 @@ void Preferences::applyNewPatchDefaults(Patch& patch)
     patch.timeSigDenominator = denominator;
 }
 
+juce::String Preferences::getSendDeviceType()
+{
+    if (auto* store = props_.getUserSettings())
+        return store->getValue("send.deviceType");
+    return {};
+}
+
+juce::String Preferences::getSendDeviceName()
+{
+    if (auto* store = props_.getUserSettings())
+        return store->getValue("send.deviceName");
+    return {};
+}
+
+void Preferences::setSendDevice(const juce::String& typeName, const juce::String& deviceName)
+{
+    if (auto* store = props_.getUserSettings())
+    {
+        store->setValue("send.deviceType", typeName);
+        store->setValue("send.deviceName", deviceName);
+        store->setNeedsToBeSaved(true);
+    }
+}
+
 bool Preferences::getCloseToTray()
 {
     if (auto* store = props_.getUserSettings())

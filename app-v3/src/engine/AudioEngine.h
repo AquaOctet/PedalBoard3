@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioGraphRuntime.h"
+#include "SendBus.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -75,6 +76,14 @@ public:
     AudioGraphRuntime* getRuntime() noexcept { return runtime_.get(); }
     juce::AudioDeviceManager* getDeviceManager() noexcept { return &deviceManager_; }
 
+    // The second device the board is also played out of (#154). Off until
+    // started; starting returns an empty string, or why it could not.
+    //
+    // It sits between the device manager and the player rather than beside
+    // them, because AudioDeviceManager gives only its first callback the real
+    // output buffer -- see SendBus.h.
+    SendBus& getSendBus() noexcept { return sendBus_; }
+
     // The transport (M6 U1): play, stop, tempo, time signature; every hosted
     // plugin's play head.
     Transport& getTransport() noexcept { return runtime_->getTransport(); }
@@ -131,6 +140,9 @@ private:
     juce::ChangeBroadcaster testToneBroadcaster_;
     juce::AudioDeviceManager deviceManager_;
     juce::AudioProcessorPlayer player_;
+    // After deviceManager_ on purpose: the send reuses its device types
+    // rather than scanning every driver again, so it needs it constructed.
+    SendBus sendBus_{deviceManager_};
     std::unique_ptr<AudioGraphRuntime> runtime_;
 
     bool initialised_{false};

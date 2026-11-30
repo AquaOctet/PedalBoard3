@@ -72,3 +72,33 @@ TEST_CASE("AudioSettingsModel: the buffer list keeps the device's own values", "
     // A current size the device didn't list joins the list, in order.
     REQUIRE(audiosettings::bufferChoices({64, 128, 256}, 100) == juce::Array<int>{64, 100, 128, 256});
 }
+
+TEST_CASE("audiosettings: a send that is off says so plainly", "[ui][audio][send]")
+{
+    REQUIRE(audiosettings::sendStatusText(false, 0, 0, 0, 0) == "Off. The board plays only to the output above.");
+    // Counters from a previous run must not leak into the off state.
+    REQUIRE(audiosettings::sendStatusText(false, 9, 9, 9, 9) == "Off. The board plays only to the output above.");
+}
+
+TEST_CASE("audiosettings: a clean send says only that it is sending", "[ui][audio][send]")
+{
+    REQUIRE(audiosettings::sendStatusText(true, 0, 0, 0, 0) == "Sending");
+}
+
+TEST_CASE("audiosettings: clock corrections are counted, not warned about", "[ui][audio][send]")
+{
+    // Drops and inserts are the ordinary cost of two clocks disagreeing and
+    // are inaudible one at a time, so they are summed into one number.
+    REQUIRE(audiosettings::sendStatusText(true, 0, 0, 1, 0) == "Sending, 1 clock correction");
+    REQUIRE(audiosettings::sendStatusText(true, 0, 0, 3, 4) == "Sending, 7 clock corrections");
+}
+
+TEST_CASE("audiosettings: dropouts are named separately from corrections", "[ui][audio][send]")
+{
+    // The distinction that matters: a correction is inaudible, a dropout is
+    // not, and someone asking "why did it glitch" needs to see the second
+    // number rather than a larger first one.
+    REQUIRE(audiosettings::sendStatusText(true, 1, 0, 0, 0) == "Sending, 1 dropout");
+    REQUIRE(audiosettings::sendStatusText(true, 2, 3, 0, 0) == "Sending, 5 dropouts");
+    REQUIRE(audiosettings::sendStatusText(true, 1, 1, 2, 2) == "Sending, 4 clock corrections, 2 dropouts");
+}
