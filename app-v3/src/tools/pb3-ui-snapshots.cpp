@@ -38,6 +38,7 @@
 #include "ui/FeatureSettingsWindows.h"
 #include "ui/FileActions.h"
 #include "ui/MappingsDialog.h"
+#include "ui/Metrics.h"
 #include "ui/Pb3LookAndFeel.h"
 #include "ui/PluginBrowser.h"
 #include "ui/RootComponent.h"
@@ -590,6 +591,18 @@ int main(int argc, char** argv)
             // wide enough to keep the browser but too short to show much of it
             // with no coverage at all.
             shoot("window-short", root, 1280, 620);
+
+            // The same short window with the browser scrolled (#143). The
+            // request is past the end and clamps, which is deliberate: at the
+            // bottom of the list every real heading has scrolled away, so a
+            // heading still drawn at the top can only be the pinned one.
+            // Unscrolled it sits exactly over the real heading, and the
+            // surface cannot tell a working sticky heading from none at all.
+            root.pluginBrowser().scrollListTo(7 * ui::metrics::kRowList);
+            settle(rig);
+            shoot("window-short-scrolled", root, 1280, 620);
+            root.pluginBrowser().scrollListTo(0);
+            settle(rig);
 
             // Selecting a card is the only way a still image can show the two
             // accents apart (#105): the selected card and its mapping row take

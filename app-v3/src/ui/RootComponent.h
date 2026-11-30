@@ -141,6 +141,11 @@ public:
     // to show the selected-card chrome in a still image (#105).
     SignalCanvas& canvas() noexcept { return canvas_; }
 
+    // The browser, for the same tool: the sticky section heading (#143) only
+    // shows itself once rows have scrolled under it, so a still image of an
+    // unscrolled list cannot tell whether it works.
+    PluginBrowser& pluginBrowser() noexcept { return pluginBrowser_; }
+
     void mouseDown(const juce::MouseEvent&) override { closeOverlays(); }
 
     void paint(juce::Graphics& g) override { g.fillAll(tokens::bgWindow); }

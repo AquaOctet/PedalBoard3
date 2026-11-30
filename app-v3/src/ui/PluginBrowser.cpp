@@ -115,6 +115,34 @@ juce::String browserDragId(const juce::var& dragDescription)
 
 // ---- PluginBrowser ----------------------------------------------------------------
 
+// The heading pinned over the top of the list. It draws through the browser's
+// own paintHeaderRow, so the pinned heading and the one scrolling underneath it
+// are the same thing drawn twice rather than two things kept in step by hand.
+//
+// Opaque on purpose: the ListBox behind it is transparent, so without a fill
+// the rows would scroll visibly through the text.
+class PluginBrowser::StickyHeader : public juce::Component
+{
+public:
+    explicit StickyHeader(const PluginBrowser& owner) : owner_(owner) { setInterceptsMouseClicks(false, false); }
+
+    void setRow(const Row& row)
+    {
+        row_ = row;
+        repaint();
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.fillAll(tokens::bgSidebar);
+        owner_.paintHeaderRow(row_, g, getWidth(), getHeight());
+    }
+
+private:
+    const PluginBrowser& owner_;
+    Row row_;
+};
+
 PluginBrowser::PluginBrowser(AppContext& ctx) : ctx_(ctx)
 {
     setOpaque(true);
@@ -147,6 +175,11 @@ PluginBrowser::PluginBrowser(AppContext& ctx) : ctx_(ctx)
     list_.setColour(juce::ListBox::outlineColourId, juce::Colours::transparentBlack);
     addAndMakeVisible(list_);
 
+    // After the list, so it sits over the rows rather than under them.
+    sticky_ = std::make_unique<StickyHeader>(*this);
+    addAndMakeVisible(*sticky_);
+    list_.getViewport()->getVerticalScrollBar().addListener(this);
+
     ctx_.pluginHost.getKnownPluginList().addChangeListener(this);
     ctx_.session.addChangeListener(this);
     ctx_.features.addChangeListener(this);
@@ -155,6 +188,7 @@ PluginBrowser::PluginBrowser(AppContext& ctx) : ctx_(ctx)
 
 PluginBrowser::~PluginBrowser()
 {
+    list_.getViewport()->getVerticalScrollBar().removeListener(this);
     ctx_.features.removeChangeListener(this);
     ctx_.session.removeChangeListener(this);
     ctx_.pluginHost.getKnownPluginList().removeChangeListener(this);
@@ -198,6 +232,7 @@ void PluginBrowser::refilter()
     }
     list_.updateContent();
     list_.repaint();
+    updateSticky(); // the sections changed under it
 }
 
 void PluginBrowser::paint(juce::Graphics& g)
@@ -235,7 +270,50 @@ void PluginBrowser::resized()
     const int filterHeight = filter_.heightForWidth(body.getWidth());
     filter_.setBounds(body.removeFromTop(filterHeight));
     body.removeFromTop(8);
-    list_.setBounds(body.withTrimmedLeft(-6).withTrimmedRight(-6));
+    // Whole rows only. Sized to whatever height was left over, the list slices
+    // its last row horizontally against the footer rule, which reads as a
+    // rendering fault rather than as a list that continues below (#143).
+    auto listArea = body.withTrimmedLeft(-6).withTrimmedRight(-6);
+    if (kRowHeight > 0)
+        listArea = listArea.withHeight(listArea.getHeight() / kRowHeight * kRowHeight);
+    list_.setBounds(listArea);
+
+    updateSticky();
+}
+
+void PluginBrowser::scrollListTo(int pixels)
+{
+    list_.getViewport()->setViewPosition(0, juce::jmax(0, pixels));
+    updateSticky();
+}
+
+void PluginBrowser::scrollBarMoved(juce::ScrollBar*, double)
+{
+    updateSticky();
+}
+
+void PluginBrowser::updateSticky()
+{
+    if (sticky_ == nullptr)
+        return;
+
+    std::vector<bool> headers;
+    headers.reserve(rows_.size());
+    for (const auto& row : rows_)
+        headers.push_back(row.header);
+
+    const auto pinned = browser::stickyHeadingFor(headers, list_.getViewport()->getViewPositionY(), kRowHeight);
+    if (pinned.row < 0)
+    {
+        sticky_->setVisible(false);
+        return;
+    }
+
+    const auto bounds = list_.getBounds();
+    sticky_->setRow(rows_[static_cast<size_t>(pinned.row)]);
+    sticky_->setBounds(bounds.getX(), bounds.getY() + pinned.offset, bounds.getWidth(), kRowHeight);
+    sticky_->setVisible(true);
+    sticky_->toFront(false);
 }
 
 bool PluginBrowser::keyPressed(const juce::KeyPress& key)
@@ -262,23 +340,7 @@ void PluginBrowser::paintListBoxItem(int rowNumber, juce::Graphics& g, int width
 
     if (row.header)
     {
-        // Sentence case at a normal weight, not bold capitals: three section
-        // breaks in a list do not need to shout, they need to be findable
-        // (VR-U4).
-        auto header = area.withTrimmedTop(8);
-        g.setColour(tokens::fgMuted);
-
-        // The format every row below shares, said once here instead of on each
-        // of them -- unless the section is already named after it, because
-        // "Built-in / BUILT-IN" is the same decoration this unit is removing.
-        if (row.sharedFormat.isNotEmpty() && !row.sharedFormat.equalsIgnoreCase(row.title))
-        {
-            g.setFont(fonts::ui(10.0f));
-            g.drawText(row.sharedFormat.toUpperCase(), header.removeFromRight(52), juce::Justification::centredRight);
-        }
-
-        g.setFont(fonts::ui(11.0f, fonts::Weight::Medium));
-        g.drawText(row.title, header, juce::Justification::centredLeft);
+        paintHeaderRow(row, g, width, height);
         return;
     }
 
@@ -300,6 +362,28 @@ void PluginBrowser::paintListBoxItem(int rowNumber, juce::Graphics& g, int width
     g.setColour(tokens::fgPrimary);
     g.setFont(fonts::ui(14.0f));
     g.drawText(row.entry.name, area.withTrimmedLeft(metrics::kSpaceMd), juce::Justification::centredLeft, true);
+}
+
+void PluginBrowser::paintHeaderRow(const Row& row, juce::Graphics& g, int width, int height) const
+{
+    auto header = juce::Rectangle<int>(0, 0, width, height).reduced(6, 2).withTrimmedTop(8);
+
+    // Sentence case at a normal weight, not bold capitals: three section
+    // breaks in a list do not need to shout, they need to be findable
+    // (VR-U4).
+    g.setColour(tokens::fgMuted);
+
+    // The format every row below shares, said once here instead of on each
+    // of them -- unless the section is already named after it, because
+    // "Built-in / BUILT-IN" is the same decoration this unit is removing.
+    if (row.sharedFormat.isNotEmpty() && !row.sharedFormat.equalsIgnoreCase(row.title))
+    {
+        g.setFont(fonts::ui(10.0f));
+        g.drawText(row.sharedFormat.toUpperCase(), header.removeFromRight(52), juce::Justification::centredRight);
+    }
+
+    g.setFont(fonts::ui(11.0f, fonts::Weight::Medium));
+    g.drawText(row.title, header, juce::Justification::centredLeft);
 }
 
 void PluginBrowser::listBoxItemDoubleClicked(int row, const juce::MouseEvent&)
