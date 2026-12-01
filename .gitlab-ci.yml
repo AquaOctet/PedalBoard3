@@ -1,6 +1,7 @@
 # Pedalboard 3 — GitLab CI pipeline.
 #
-# Linux: lint:format, build:linux and test:linux:unit run on saas-linux inside
+# Linux: lint:format, build:linux and test:linux:unit run on the group's
+#   self-hosted vrs-shared runner (release:linux stays on saas-linux) inside
 #   the silkOps factory image `juce-linux` (void-realm-solutions/ci-cd),
 #   pinned to an immutable tag in CI_LINUX_IMAGE below. The toolchain
 #   (clang-18, CMake, Ninja, ccache, just, JUCE dev libs) is baked in, so no
@@ -59,6 +60,11 @@ variables:
   CI_LINUX_IMAGE: "registry.gitlab.com/void-realm-solutions/ci-cd/juce-linux:18-r1"
 
 default:
+  # Jobs without their own tags run on the group's self-hosted runner
+  # (weeb-cluster, Kubernetes, unprivileged; 4 CPU and 4 GiB memory limit,
+  # 1 hour job timeout): the Linux gate. Windows, macOS and the release jobs
+  # name their SaaS runner below (#157).
+  tags: [ vrs-shared ]
   interruptible: true
   retry:
     max: 2
@@ -293,7 +299,10 @@ build:linux:
   script:
     - ccache --zero-stats || true
     - cmake --preset "$PB3_BUILD_PRESET" -S app-v3
-    - cmake --build --preset "$PB3_BUILD_PRESET" -- -j$(nproc)
+    # -j2, not $(nproc): in a vrs-shared pod nproc reports the node's cores,
+    # and that many JUCE compiles at once would pass the 4 GiB memory limit.
+    # 2 is what $(nproc) gave on the 2-vCPU SaaS runner.
+    - cmake --build --preset "$PB3_BUILD_PRESET" -- -j2
     - ccache --show-stats || true
   artifacts:
     paths:
@@ -528,6 +537,9 @@ release:linux:
   extends: build:linux
   stage: release
   rules: *rules-release
+  # What ships is built on a hosted runner (see release:windows), so this
+  # doesn't follow build:linux onto vrs-shared.
+  tags: [ saas-linux-small-amd64 ]
   variables:
     PB3_BUILD_PRESET: linux-release
   script:
@@ -619,6 +631,7 @@ release:windows:
 # ===========================================================================
 release:gitlab:
   stage: publish
+  tags: [ saas-linux-small-amd64 ]
   image: registry.gitlab.com/gitlab-org/release-cli:v0.24.0
   rules: *rules-release
   needs:
@@ -702,6 +715,7 @@ release:gitlab:
 # ===========================================================================
 release:github:
   stage: publish
+  tags: [ saas-linux-small-amd64 ]
   image: alpine:3.21
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GITHUB_REPO && $GITHUB_TOKEN'
