@@ -56,6 +56,9 @@ void App::initialise(const juce::String& /*commandLine*/)
             const auto sendName = preferences->getSendDeviceName();
             if (sendType.isNotEmpty() && sendName.isNotEmpty())
             {
+                // Set before the send starts, so the first block already
+                // obeys it rather than one block of monitoring escaping.
+                engine->getSendBus().setMonitorMuted(preferences->getSendMutesMonitor());
                 const auto failure = engine->getSendBus().start(sendType, sendName, device->getCurrentSampleRate());
                 juce::Logger::writeToLog(failure.isEmpty() ? "Pedalboard 3: sending to " + sendName
                                                            : "Pedalboard 3: send off - " + failure);

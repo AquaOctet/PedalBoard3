@@ -79,6 +79,7 @@ private:
     juce::ComboBox bufferBox_;
     juce::ComboBox sendBox_;
     juce::Label sendStatus_;
+    juce::ToggleButton muteMonitor_;
     juce::TextButton controlPanel_{"Control Panel..."};
     std::vector<std::unique_ptr<juce::TextButton>> outputChips_;
     std::vector<std::unique_ptr<juce::TextButton>> inputChips_;

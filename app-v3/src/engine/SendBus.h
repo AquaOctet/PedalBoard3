@@ -49,6 +49,16 @@ public:
     juce::String start(const juce::String& typeName, const juce::String& deviceName, double sampleRate);
     void stop();
     bool isRunning() const noexcept { return running_.load(std::memory_order_acquire); }
+
+    // Silence the board's OWN output while the send runs, so another
+    // application still receives it (#154 follow-up). This is what master
+    // mute cannot do: master mute is applied inside the graph, so it reaches
+    // the tap and mutes the send as well.
+    //
+    // Has no effect while the send is stopped, so it can never leave the
+    // board silent for a reason that is not on screen.
+    void setMonitorMuted(bool muted) noexcept { monitorMuted_.store(muted, std::memory_order_release); }
+    bool isMonitorMuted() const noexcept { return monitorMuted_.load(std::memory_order_acquire); }
     juce::String getDeviceName() const;
 
     // What the ring has been doing, for the UI and for answering "it
@@ -103,6 +113,7 @@ private:
     juce::AudioBuffer<float> ring_;
 
     std::atomic<bool> running_{false};
+    std::atomic<bool> monitorMuted_{false};
     std::atomic<int> underruns_{0};
     std::atomic<int> overruns_{0};
     std::atomic<int> drops_{0};

@@ -21,7 +21,7 @@ constexpr int kWidth = 560;
 // 510 before the Send section (#154), which adds a caption, a field, its
 // status line and a gap. Without the extra height the Test Tone row below it
 // is laid out past the bottom edge and simply never appears.
-constexpr int kHeight = 510 + kCaptionHeight + kFieldHeight + 18 + 4 + kGap;
+constexpr int kHeight = 510 + kCaptionHeight + kFieldHeight + 18 + 4 + kGap + kFieldHeight + 4;
 constexpr int kPad = 14;
 constexpr int kChipWidth = 44;
 constexpr int kChipGap = 6;
@@ -177,6 +177,19 @@ AudioSettingsPanel::AudioSettingsPanel(juce::AudioDeviceManager& devices,
     // another application can take it while you keep monitoring on the first.
     rebuildSendTargets();
     sendBox_.onChange = [this] { applySend(sendBox_.getSelectedId()); };
+
+    // Master mute cannot do this: it lives inside the graph, so it reaches
+    // the send too. This silences only the board's own output.
+    muteMonitor_.setButtonText("Mute my output while sending");
+    muteMonitor_.setToggleState(preferences_.getSendMutesMonitor(), juce::dontSendNotification);
+    send_.setMonitorMuted(muteMonitor_.getToggleState());
+    muteMonitor_.onClick = [this]
+    {
+        const bool mutes = muteMonitor_.getToggleState();
+        preferences_.setSendMutesMonitor(mutes);
+        send_.setMonitorMuted(mutes);
+    };
+    addAndMakeVisible(muteMonitor_);
     sendStatus_.setFont(fonts::ui(12.0f));
     sendStatus_.setColour(juce::Label::textColourId, tokens::fgMuted);
     sendStatus_.setBorderSize({});
@@ -519,6 +532,8 @@ void AudioSettingsPanel::resized()
     sendBox_.setBounds(area.removeFromTop(kFieldHeight));
     area.removeFromTop(4);
     sendStatus_.setBounds(area.removeFromTop(18));
+    area.removeFromTop(4);
+    muteMonitor_.setBounds(area.removeFromTop(kFieldHeight));
     area.removeFromTop(kGap);
 
     toneCaption_.setBounds(area.removeFromTop(kCaptionHeight));
