@@ -73,6 +73,7 @@ set(PB3_TEST_SOURCES
     unit/ui/BankRows_test.cpp
     unit/ui/BodyLayout_test.cpp
     unit/ui/BrowserModel_test.cpp
+    unit/ui/Elevation_test.cpp
     unit/ui/CardText_test.cpp
     unit/ui/Fonts_test.cpp
     unit/ui/MenuLook_test.cpp

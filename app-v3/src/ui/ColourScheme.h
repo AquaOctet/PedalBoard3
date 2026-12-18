@@ -37,6 +37,22 @@ inline const juce::Colour bgMuted{0xff221f3a};     // BrowserBar — search fiel
 inline const juce::Colour bgCard{0xff262242};      // DetailViewBackground — plugin cards, the top bar
 inline const juce::Colour bgSecondary{0xff2f2b4f}; // SurfaceHighlight — buttons, chips
 
+// The canvas sits BELOW the panels, not above them (VR-U3). It was bgWindow,
+// a step lighter than the sidebars, which made the emptiest region of the
+// window also the brightest -- the subject of the app reading as the hole in
+// the middle of it. Recessed, the panels frame it and the cards lift off it.
+inline const juce::Colour bgCanvas{0xff100e1b};
+
+// A plugin card's header, separated from its body by value rather than by a
+// hairline alone (VR-U3).
+inline const juce::Colour bgCardHeader{0xff2d2950};
+
+// The elevation ramp. A raised surface catches light along its top edge and
+// drops a shade along its bottom; a recessed one does the reverse. Drawn by
+// one pair of helpers (Elevation.h) rather than picked per component.
+inline const juce::Colour edgeHighlight{0x26ffffff}; // ~15% white
+inline const juce::Colour edgeShade{0x40000000};     // ~25% black
+
 // Accents -------------------------------------------------------------------
 // Ableton splits "playing" from "chosen", and so do we: accentPrimary is the
 // live/active/running colour (a lit toggle, a running chain, a signal cable),

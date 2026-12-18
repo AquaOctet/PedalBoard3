@@ -3,6 +3,7 @@
 #include "CanvasLayout.h"
 #include "ColourScheme.h"
 #include "control/MidiMapping.h"
+#include "Elevation.h"
 #include "engine/BypassableInstance.h"
 #include "engine/PluginHost.h"
 #include "engine/processors/FilePlayerProcessor.h"
@@ -433,7 +434,11 @@ void SignalCanvas::parentSizeChanged()
 
 void SignalCanvas::paint(juce::Graphics& g)
 {
-    g.fillAll(tokens::bgWindow);
+    // Recessed against the panels (VR-U3): the canvas was bgWindow, a step
+    // LIGHTER than the sidebars, so the subject of the app was also the
+    // brightest empty area in it. Dropped below them, the panels frame it and
+    // the cards lift off it.
+    g.fillAll(elevation::surfaceFor(elevation::Level::Recessed));
 
     // Subtle dot grid background — matches the mockup's grid on
     // the SignalFlowCanvas.
@@ -443,6 +448,9 @@ void SignalCanvas::paint(juce::Graphics& g)
     for (int gy = clip.getY() - (clip.getY() % gridStep); gy < clip.getBottom(); gy += gridStep)
         for (int gx = clip.getX() - (clip.getX() % gridStep); gx < clip.getRight(); gx += gridStep)
             g.fillRect(gx, gy, 1, 1);
+
+    // The lip of the recess, over the grid and under the cards.
+    elevation::drawRecessedEdge(g, getLocalBounds(), 10);
 
     // Soft drop shadow behind each card — drawn here (under the cards, which are
     // child components painted on top) so the blurred halo extends past the card

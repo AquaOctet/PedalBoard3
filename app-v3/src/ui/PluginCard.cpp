@@ -1,6 +1,7 @@
 #include "PluginCard.h"
 
 #include "CardText.h"
+#include "Elevation.h"
 #include "Metrics.h"
 #include "Pb3LookAndFeel.h"
 #include "PortDot.h"
@@ -15,7 +16,9 @@ namespace pedalboard3::ui
 
 namespace
 {
-constexpr float kRadius = metrics::kRadiusCard;
+// Tighter than the panels' radius (VR-U3): a 6 px round on a 150 px card
+// reads as a web card, and the node is meant to read as a device.
+constexpr float kRadius = 3.0f;
 constexpr float kAccentWidth = 4.0f;
 constexpr int kAccentInset = 4; // integer form of kAccentWidth for layout
 constexpr int kHeaderHeight = 32;
@@ -203,8 +206,21 @@ void PluginCard::paint(juce::Graphics& g)
         g.fillRect(bounds.withTrimmedLeft(kAccentWidth).removeFromBottom(static_cast<float>(kStripHeight)));
     }
 
+    // The header is separated from the body by VALUE, not by a hairline alone
+    // (VR-U3): a line is a line on anything, but a lighter deck over a darker
+    // body is how a piece of hardware is actually built.
+    {
+        const juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(shape);
+        g.setColour(snapshot_.bypassed ? tokens::bgCardHeader.withMultipliedAlpha(0.6f) : tokens::bgCardHeader);
+        g.fillRect(bounds.withTrimmedLeft(kAccentWidth).withHeight(static_cast<float>(kHeaderHeight)));
+    }
+
     g.setColour(tokens::borderMuted);
     g.drawHorizontalLine(kHeaderHeight, bounds.getX() + kAccentWidth, bounds.getRight());
+
+    // The raised edge, against the now-recessed canvas.
+    elevation::drawRaisedEdge(g, bounds, kRadius);
 
     // The drag grip: two columns of three dots.
     g.setColour(tokens::fgMuted.withAlpha(0.7f));
