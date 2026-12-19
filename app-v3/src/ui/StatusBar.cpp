@@ -220,7 +220,8 @@ void StatusBar::refresh()
     // stays hidden so the user isn't shown stale text mid-op.)
     const auto err = ctx_.session.getLastError();
     const bool show = state == session::Session::State::Idle && err.isNotEmpty();
-    errorLabel_.setText(show ? juce::String(juce::CharPointer_UTF8("\xe2\x9a\xa0  ")) + err : juce::String(), juce::dontSendNotification);
+    const juce::String warningSign{juce::CharPointer_UTF8("\xe2\x9a\xa0  ")}; // "⚠  "
+    errorLabel_.setText(show ? warningSign + err : juce::String(), juce::dontSendNotification);
     errorLabel_.setVisible(show);
 
     repaint();

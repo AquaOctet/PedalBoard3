@@ -38,8 +38,8 @@ void App::initialise(const juce::String& /*commandLine*/)
         // Headless dev servers and freshly booted machines with no audio
         // device land here. Window stays open; user can pick a device
         // via Audio Settings once hardware is available.
-        juce::Logger::writeToLog(juce::String(juce::CharPointer_UTF8("Pedalboard 3: audio init warning \xe2\x80\x94 ")) +
-                                 result.getErrorMessage());
+        const juce::String dash{juce::CharPointer_UTF8(" \xe2\x80\x94 ")};
+        juce::Logger::writeToLog("Pedalboard 3: audio init warning" + dash + result.getErrorMessage());
     }
     else if (auto* dm = engine->getDeviceManager())
     {
@@ -261,8 +261,9 @@ void App::restoreActivePatchIfAny()
     // is armed below and cleared by PreferencesPersister on a successful Idle.
     if (session::readRestoreInFlightMarker(*preferences).isNotEmpty())
     {
-        juce::Logger::writeToLog(juce::CharPointer_UTF8("Pedalboard 3: previous launch crashed during patch restore \xe2\x80\x94 "
-                                                         "discarding the saved patch to recover."));
+        const juce::String dash{juce::CharPointer_UTF8(" \xe2\x80\x94 ")};
+        const juce::String why{"Pedalboard 3: previous launch crashed during patch restore"};
+        juce::Logger::writeToLog(why + dash + "discarding the saved patch to recover.");
         preferences->clearActiveBank();
         session::clearRestoreInFlightMarker(*preferences);
         preferences->flush();
