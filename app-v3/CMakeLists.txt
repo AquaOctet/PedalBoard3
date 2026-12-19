@@ -314,6 +314,37 @@ if(PB3_ENABLE_VST2 AND NOT PB3_LINT_ONLY)
 endif()
 
 # -----------------------------------------------------------------------------
+# Linux: JACK, which on a PipeWire desktop is PipeWire (#158)
+# -----------------------------------------------------------------------------
+# Without JUCE_JACK the only Linux device type is ALSA, which on a PipeWire
+# system goes through PipeWire's ALSA layer at whatever quantum PipeWire
+# picks (512 samples on a stock Fedora). JUCE dlopens libjack.so.0 at runtime
+# (juce_JackAudio.cpp), so only the build needs <jack/jack.h>: a machine with
+# no libjack just sees an empty JACK device list. On PipeWire systems
+# libjack.so.0 is PipeWire's own (pipewire-jack), so "JACK" is the low-latency
+# PipeWire path.
+#
+# On by default and required when on, like VST2 above: a Linux build that
+# quietly lost JACK because a header was missing would ship without it. The
+# CI image carries libjack-jackd2-dev.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT PB3_LINT_ONLY)
+    option(PB3_ENABLE_JACK "Enable the JACK audio device type on Linux (PipeWire's JACK on PipeWire systems)" ON)
+    if(PB3_ENABLE_JACK)
+        include(CheckIncludeFileCXX)
+        check_include_file_cxx("jack/jack.h" PB3_HAVE_JACK_H)
+        if(NOT PB3_HAVE_JACK_H)
+            message(FATAL_ERROR
+                "PB3_ENABLE_JACK=ON but <jack/jack.h> was not found. Install the "
+                "JACK headers (Fedora: pipewire-jack-audio-connection-kit-devel; "
+                "Debian/Ubuntu: libjack-jackd2-dev), or configure with "
+                "-DPB3_ENABLE_JACK=OFF to build with ALSA only.")
+        endif()
+        message(STATUS "Pedalboard 3: JACK enabled (PipeWire's JACK on PipeWire systems).")
+        target_compile_definitions(pb3_juce_config INTERFACE JUCE_JACK=1)
+    endif()
+endif()
+
+# -----------------------------------------------------------------------------
 # Windows: ASIO low-latency driver support
 # -----------------------------------------------------------------------------
 # JUCE 8.0.9 bundles the Steinberg ASIO headers

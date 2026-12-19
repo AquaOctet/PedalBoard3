@@ -79,6 +79,12 @@ WASAPI, DirectSound and ASIO on Windows, CoreAudio on macOS, ALSA and JACK on
 Linux. Unplug an interface and plug it back in and it comes back; the output
 never falls back to laptop speakers on its own.
 
+On a PipeWire desktop, pick **JACK** for a small buffer: PipeWire provides the
+JACK library itself (`pipewire-jack-audio-connection-kit` on Fedora,
+`pipewire-jack` on most others), so the board joins the PipeWire graph
+directly. ALSA works too, but it goes through PipeWire's ALSA layer at
+whatever buffer PipeWire picks.
+
 **Send** plays the board to a second device as well as the one you monitor on,
 so Discord, OBS or a game can take it as a microphone while you still hear
 yourself -- the job people keep Voicemeeter running for. Point it at a virtual
