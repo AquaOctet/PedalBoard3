@@ -207,11 +207,12 @@ void StatusBar::refresh()
     // exact report this came from — so MUTED has to stay visible alongside
     // it, and the chain count has to stay visible alongside both now that
     // the board really is still loaded.
-    juce::String line = chainText + "  •  " + stateText;
+    const juce::String sep{juce::CharPointer_UTF8("  \xe2\x80\xa2  ")}; // "  •  "
+    juce::String line = chainText + sep + stateText;
     if (tone)
-        line += "  •  TEST TONE";
+        line += sep + "TEST TONE";
     if (muted)
-        line += "  •  MUTED";
+        line += sep + "MUTED";
     leftLabel_.setText(line, juce::dontSendNotification);
 
     // Error pill — shown when state is Idle and lastError is non-empty.
@@ -219,7 +220,7 @@ void StatusBar::refresh()
     // stays hidden so the user isn't shown stale text mid-op.)
     const auto err = ctx_.session.getLastError();
     const bool show = state == session::Session::State::Idle && err.isNotEmpty();
-    errorLabel_.setText(show ? "⚠  " + err : juce::String(), juce::dontSendNotification);
+    errorLabel_.setText(show ? juce::String(juce::CharPointer_UTF8("\xe2\x9a\xa0  ")) + err : juce::String(), juce::dontSendNotification);
     errorLabel_.setVisible(show);
 
     repaint();

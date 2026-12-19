@@ -247,6 +247,11 @@ round:
   For example, declare `struct sigaction` through
   `using SigAction = struct sigaction;` rather than `struct sigaction name{};`.
   CI is the judge.
+- **Non-ASCII string literals.** `juce::String(const char*)` reads ASCII, so
+  `"—"` asserts in Debug (`juce_String.cpp:314`) and is mojibake in Release.
+  Escape the bytes and say they are UTF-8:
+  `juce::CharPointer_UTF8("\xe2\x80\x94")`. `tools/check-utf8-literals.sh`
+  (a ctest on Linux and macOS) fails on a raw one (#159).
 - **GCC folds `1 / x`.** To provoke SIGFPE in a test, make both operands
   `volatile`.
 - **Typeface names.** On Windows, a memory-loaded font reports its WWS

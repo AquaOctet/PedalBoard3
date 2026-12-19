@@ -306,7 +306,7 @@ void Session::enqueueAddRequest(AddPluginRequest req)
     if (dropped)
     {
         std::lock_guard<std::mutex> lk(statusMutex_);
-        lastError_ = "addQueue full — request dropped";
+        lastError_ = juce::CharPointer_UTF8("addQueue full \xe2\x80\x94 request dropped");
         bumpVersionAndNotify();
         return;
     }

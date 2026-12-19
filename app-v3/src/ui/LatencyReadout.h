@@ -42,7 +42,7 @@ private:
     static juce::Font captionFont();
 
     juce::AudioDeviceManager* deviceManager_;
-    juce::String text_{"—"};
+    juce::String text_{juce::CharPointer_UTF8("\xe2\x80\x94")};
     bool hasDevice_{false};
     int preferredWidth_{0};
 
