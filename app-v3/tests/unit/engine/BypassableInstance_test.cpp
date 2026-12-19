@@ -187,7 +187,7 @@ TEST_CASE("BypassableInstance: getLatencySamples is 0 when bypassed, child's val
 // channel pointer and SIGSEGVs the audio thread.
 //
 // BypassableInstance's constructor fixes this by:
-//   1. disableNonMainBuses()       -- drop sidechain / aux output buses
+//   1. keeping the plugin's aux buses ON (disableNonMainBuses only as a fallback, #160)
 //   2. setBusesLayout(stereo+stereo) -- pin main-in/main-out to stereo
 //
 // before prepareToPlay is ever called. The asserts below fix that ctor
@@ -284,24 +284,47 @@ public:
 
 } // namespace
 
-TEST_CASE("BypassableInstance: ctor disables non-main input buses (sidechain dropped)",
-          "[engine][bypassable][bus-topology]")
+TEST_CASE("BypassableInstance: ctor keeps a sidechain input bus enabled (#160)", "[engine][bypassable][bus-topology]")
 {
     auto inner = std::make_unique<SidechainProcessor>();
     auto* innerRaw = inner.get();
 
-    // Pre-condition: sidechain bus is enabled before wrapping.
     REQUIRE(innerRaw->getBusCount(/*isInput*/ true) == 2);
     REQUIRE_FALSE(innerRaw->getBus(true, 1)->getCurrentLayout().isDisabled());
 
-    // Ctor runs -- must call disableNonMainBuses on inner.
     engine::BypassableInstance wrapper(std::move(inner));
 
-    // Post-condition: sidechain bus exists (you can't remove a bus,
-    // only disable it) but is now disabled.
+    // Disabling it is what crashed bridged plugins: JUCE then passes the bus as
+    // null channel pointers. It stays on and processBlock feeds it silence.
+    REQUIRE(innerRaw->getBus(true, 1)->getCurrentLayout() == juce::AudioChannelSet::stereo());
+    REQUIRE(innerRaw->getBus(true, 0)->getCurrentLayout() == juce::AudioChannelSet::stereo());
+}
+
+namespace
+{
+// Takes stereo main buses only with its sidechain off.
+class SidechainMustBeOffProcessor : public SidechainProcessor
+{
+public:
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override
+    {
+        return layouts.getMainInputChannelSet() == juce::AudioChannelSet::stereo() &&
+               layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo() &&
+               (layouts.inputBuses.size() < 2 || layouts.inputBuses[1].isDisabled());
+    }
+};
+} // namespace
+
+TEST_CASE("BypassableInstance: ctor falls back to disabling the sidechain when the plugin insists",
+          "[engine][bypassable][bus-topology]")
+{
+    auto inner = std::make_unique<SidechainMustBeOffProcessor>();
+    auto* innerRaw = inner.get();
+
+    engine::BypassableInstance wrapper(std::move(inner));
+
     REQUIRE(innerRaw->getBus(true, 1)->getCurrentLayout().isDisabled());
-    // Main input bus survives intact.
-    REQUIRE_FALSE(innerRaw->getBus(true, 0)->getCurrentLayout().isDisabled());
+    REQUIRE(innerRaw->getBus(true, 0)->getCurrentLayout() == juce::AudioChannelSet::stereo());
 }
 
 TEST_CASE("BypassableInstance: ctor pins a permissive main bus to stereo", "[engine][bypassable][bus-topology]")
@@ -333,4 +356,95 @@ TEST_CASE("BypassableInstance: ctor leaves an already-stereo main bus untouched"
 
     REQUIRE(innerRaw->getBus(true, 0)->getCurrentLayout() == juce::AudioChannelSet::stereo());
     REQUIRE(innerRaw->getBus(false, 0)->getCurrentLayout() == juce::AudioChannelSet::stereo());
+}
+
+namespace
+{
+// A plugin with a stereo sidechain that behaves the way a yabridge bridge does
+// (#160): it reads every channel its buses declare, so a buffer narrower than
+// its buses, or a sidechain switched off (JUCE then hands a VST3 plugin null
+// channel pointers for that bus), would crash it. Here it records the problem
+// instead. Main input goes to the output doubled; the sidechain must be silent.
+class BridgedSidechainProcessor : public juce::AudioProcessor
+{
+public:
+    BridgedSidechainProcessor()
+        : juce::AudioProcessor(BusesProperties()
+                                   .withInput("In", juce::AudioChannelSet::stereo(), true)
+                                   .withInput("Sidechain", juce::AudioChannelSet::stereo(), true)
+                                   .withOutput("Out", juce::AudioChannelSet::stereo(), true))
+    {
+    }
+
+    const juce::String getName() const override { return "Sidechain"; }
+    void prepareToPlay(double, int) override {}
+    void releaseResources() override {}
+
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override
+    {
+        return layouts.getMainInputChannelSet() == layouts.getMainOutputChannelSet() &&
+               !layouts.getMainInputChannelSet().isDisabled();
+    }
+
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
+    {
+        ++blocks;
+        if (getBusCount(true) < 2 || !getBus(true, 1)->isEnabled())
+            sidechainWasOff = true;
+        if (buffer.getNumChannels() < juce::jmax(getTotalNumInputChannels(), getTotalNumOutputChannels()))
+            bufferTooNarrow = true;
+        for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
+            if (buffer.getMagnitude(ch, 0, buffer.getNumSamples()) != 0.0f)
+                sidechainNotSilent = true;
+        for (int ch = 0; ch < 2 && ch < buffer.getNumChannels(); ++ch)
+            buffer.applyGain(ch, 0, buffer.getNumSamples(), 2.0f);
+    }
+
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    bool hasEditor() const override { return false; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override {}
+    void setStateInformation(const void*, int) override {}
+
+    int blocks{0};
+    bool sidechainWasOff{false};
+    bool bufferTooNarrow{false};
+    bool sidechainNotSilent{false};
+};
+} // namespace
+
+TEST_CASE("BypassableInstance: a plugin's sidechain stays on and is fed silence, not dropped (#160)",
+          "[engine][bypassable]")
+{
+    auto inner = std::make_unique<BridgedSidechainProcessor>();
+    auto* plugin = inner.get();
+    engine::BypassableInstance wrapper(std::move(inner));
+    wrapper.setPlayConfigDetails(2, 2, kDefaultSampleRate, kDefaultBlockSize);
+    wrapper.prepareToPlay(kDefaultSampleRate, kDefaultBlockSize);
+
+    // The slot itself is still a stereo effect.
+    REQUIRE(wrapper.getTotalNumInputChannels() == 2);
+    REQUIRE(wrapper.getTotalNumOutputChannels() == 2);
+
+    auto buf = makeTestBuffer(2, kDefaultBlockSize);
+    fillDC(buf, 0.25f);
+    renderBlocks(wrapper, buf);
+
+    REQUIRE(plugin->blocks > 0);
+    CHECK_FALSE(plugin->sidechainWasOff);
+    CHECK_FALSE(plugin->bufferTooNarrow);
+    CHECK_FALSE(plugin->sidechainNotSilent);
+    REQUIRE_FALSE(wrapper.hasCrashed());
+
+    // The main signal still went through the plugin and came back out.
+    for (int ch = 0; ch < 2; ++ch)
+        for (int n = 0; n < buf.getNumSamples(); ++n)
+            REQUIRE(buf.getReadPointer(ch)[n] == 0.5f);
 }

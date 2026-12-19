@@ -123,24 +123,46 @@ BypassableInstance::BypassableInstance(std::unique_ptr<juce::AudioProcessor> inn
 {
     jassert(inner_ != nullptr);
 
-    // Lock inner_'s bus topology once, here, before any prepareToPlay
-    // sees it. Without this, plugins that expose sidechain or other
-    // aux buses (FabFilter Pro-Q 3, most NI compressors, etc.) leave
-    // aux-buffer pointers half-wired inside their JUCE VST3 wrapper —
-    // the plugin's processBlock then reads from those pointers and
-    // the access goes through null/garbage, SIGSEGVing the audio
-    // thread. disableNonMainBuses + the explicit stereo constraint
-    // matches what hosts like Pedalboard 1/2 and Ableton Live do for
-    // their "everything is a stereo effect slot" chain semantics.
-    inner_->disableNonMainBuses();
+    // Lock inner_'s bus topology once, here, before any prepareToPlay sees it.
+    // The slot is a stereo effect, so the main buses are pinned to stereo. The
+    // plugin's other buses -- a sidechain (FabFilter Pro-Q 3, most compressors)
+    // or extra outputs -- stay ON, and processBlock hands the plugin a buffer as
+    // wide as all of them: the main input copied in, the rest silent (#160).
+    //
+    // Both ways of getting this wrong crash. A buffer narrower than the
+    // plugin's buses has it read channels that aren't there (Pro-Q 3 on macOS,
+    // fbca047). Disabling the sidechain instead makes JUCE's VST3 host pass that
+    // bus as null channel pointers, which the VST3 spec allows and a native
+    // plugin ignores, but a yabridge bridge copies across to Wine and faults
+    // on (every bridged plugin with a sidechain, on Linux).
+    auto wide = inner_->getBusesLayout();
+    for (const bool isInput : {true, false})
+    {
+        auto& buses = isInput ? wide.inputBuses : wide.outputBuses;
+        for (int i = 0; i < buses.size(); ++i)
+            if (i == 0)
+                buses.getReference(i) = juce::AudioChannelSet::stereo();
+            else if (buses[i].isDisabled())
+                buses.getReference(i) = inner_->getBus(isInput, i)->getDefaultLayout();
+    }
 
-    auto layout = inner_->getBusesLayout();
-    if (!layout.inputBuses.isEmpty())
-        layout.inputBuses.getReference(0) = juce::AudioChannelSet::stereo();
-    if (!layout.outputBuses.isEmpty())
-        layout.outputBuses.getReference(0) = juce::AudioChannelSet::stereo();
-    if (inner_->checkBusesLayoutSupported(layout))
-        inner_->setBusesLayout(layout);
+    if (!(inner_->checkBusesLayoutSupported(wide) && inner_->setBusesLayout(wide)))
+    {
+        // The plugin won't take its own buses alongside stereo main buses: fall
+        // back to the plain stereo slot, without the extra buses.
+        inner_->disableNonMainBuses();
+
+        auto layout = inner_->getBusesLayout();
+        if (!layout.inputBuses.isEmpty())
+            layout.inputBuses.getReference(0) = juce::AudioChannelSet::stereo();
+        if (!layout.outputBuses.isEmpty())
+            layout.outputBuses.getReference(0) = juce::AudioChannelSet::stereo();
+        if (inner_->checkBusesLayoutSupported(layout))
+            inner_->setBusesLayout(layout);
+    }
+
+    // How many channels the plugin's own buses need, at least the slot's two.
+    innerChannels_ = juce::jmax(inner_->getTotalNumInputChannels(), inner_->getTotalNumOutputChannels(), 2);
 
     name_ = inner_->getName();
     acceptsMidi_ = inner_->acceptsMidi();
@@ -173,6 +195,10 @@ void BypassableInstance::prepareToPlay(double sampleRate, int samplesPerBlock)
     const int scratchChannels = juce::jmax(getTotalNumInputChannels(), 2);
     const int scratchFrames = juce::jmax(samplesPerBlock * 2, 256);
     dryScratch_.setSize(scratchChannels, scratchFrames, false, false, true);
+    // The plugin's own width, when its buses need more than the slot's two
+    // channels (#160). Reserved here so processBlock only ever shrinks it.
+    if (innerChannels_ > scratchChannels)
+        wide_.setSize(innerChannels_, scratchFrames, false, false, true);
     filtered_.ensureSize(kMidiReserveBytes);
 
     // Default watchdog budget: 75% of a block's wall-clock duration. The
@@ -327,7 +353,22 @@ void BypassableInstance::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
         events = &filtered_;
     }
 
-    ProcessCall call{inner_.get(), &buffer, events, false};
+    // A plugin whose buses need more channels than the slot has (a sidechain,
+    // extra outputs) gets a buffer as wide as its buses: our channels copied
+    // in, the rest silent, and our channels copied back out afterwards (#160).
+    // wide_ was reserved in prepareToPlay, so this setSize only shrinks it.
+    juce::AudioBuffer<float>* audio = &buffer;
+    if (innerChannels_ > numChannels)
+    {
+        wide_.setSize(innerChannels_, numSamples, false, false, true);
+        for (int ch = 0; ch < numChannels; ++ch)
+            wide_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+        for (int ch = numChannels; ch < innerChannels_; ++ch)
+            wide_.clear(ch, 0, numSamples);
+        audio = &wide_;
+    }
+
+    ProcessCall call{inner_.get(), audio, events, false};
     if (const auto fault = run(call); fault != platform::Fault::None)
     {
         // It crashed partway through: this block is the input as it came in.
@@ -337,6 +378,9 @@ void BypassableInstance::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
         blockCountAccum_.fetch_add(1, std::memory_order_relaxed);
         return;
     }
+    if (audio != &buffer)
+        for (int ch = 0; ch < numChannels; ++ch)
+            buffer.copyFrom(ch, 0, wide_, ch, 0, numSamples);
     if (channel != 0 && producesMidi_)
         midi.swapWith(filtered_);
 
