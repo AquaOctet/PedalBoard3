@@ -417,6 +417,22 @@ void Preferences::setSendDevice(const juce::String& typeName, const juce::String
     }
 }
 
+bool Preferences::getSendMutesMonitor()
+{
+    if (auto* store = props_.getUserSettings())
+        return store->getBoolValue("send.mutesMonitor", false);
+    return false;
+}
+
+void Preferences::setSendMutesMonitor(bool mutes)
+{
+    if (auto* store = props_.getUserSettings())
+    {
+        store->setValue("send.mutesMonitor", mutes);
+        store->setNeedsToBeSaved(true);
+    }
+}
+
 bool Preferences::getCloseToTray()
 {
     if (auto* store = props_.getUserSettings())

@@ -79,6 +79,17 @@ WASAPI, DirectSound and ASIO on Windows, CoreAudio on macOS, ALSA and JACK on
 Linux. Unplug an interface and plug it back in and it comes back; the output
 never falls back to laptop speakers on its own.
 
+**Send** plays the board to a second device as well as the one you monitor on,
+so Discord, OBS or a game can take it as a microphone while you still hear
+yourself -- the job people keep Voicemeeter running for. Point it at a virtual
+cable and tick "Mute my output while sending" if you would rather not hear
+yourself the whole time.
+
+[Sending the board to another application](docs/guides/send-to-another-app.md)
+has the settings that work, including the two that are easy to get wrong: both
+ends of a virtual cable must match each other, and the cable's own internal
+rate must match them both.
+
 ### Turning off what you don't use
 
 ![The settings menu](docs/screenshots/menu-settings.png)

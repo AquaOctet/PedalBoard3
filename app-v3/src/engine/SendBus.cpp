@@ -33,8 +33,24 @@ public:
         // After the player, so this is the board's output and not an empty
         // buffer. Doing nothing while the send is stopped keeps the cost of
         // the feature at one atomic load for everyone not using it.
-        if (owner_.isRunning())
-            owner_.pushFromTap(output, numOutput, numSamples);
+        if (!owner_.isRunning())
+            return;
+
+        owner_.pushFromTap(output, numOutput, numSamples);
+
+        // The monitor mute, AFTER the copy and only while the send is running:
+        // the ring already has the audio, so silencing the output here stops
+        // you hearing yourself without stopping what the send carries. Master
+        // mute cannot do this -- it is inside the graph, so it reaches the tap
+        // too and takes the send down with the monitoring.
+        //
+        // Gated on isRunning so switching the send off always gives the
+        // monitoring back, rather than leaving a silent board and a checkbox
+        // in another panel to explain it.
+        if (owner_.isMonitorMuted())
+            for (int ch = 0; ch < numOutput; ++ch)
+                if (output[ch] != nullptr)
+                    juce::FloatVectorOperations::clear(output[ch], numSamples);
     }
 
     void audioDeviceAboutToStart(juce::AudioIODevice* device) override { inner_.audioDeviceAboutToStart(device); }

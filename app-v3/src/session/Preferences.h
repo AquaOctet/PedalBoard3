@@ -152,6 +152,12 @@ public:
     juce::String getSendDeviceName();
     void setSendDevice(const juce::String& typeName, const juce::String& deviceName);
 
+    // Whether starting a send silences the board's own output (#154
+    // follow-up): you are heard in the other application without hearing
+    // yourself the whole time Pedalboard is open.
+    bool getSendMutesMonitor();
+    void setSendMutesMonitor(bool mutes);
+
     // The Settings switch for each optional feature (plan
     // docs/plans/2026-09-12-002-feat-optional-features-plan.md, KD2 / KD3):
     // "feature.<key>", session::enabledByDefault until the user sets it.
