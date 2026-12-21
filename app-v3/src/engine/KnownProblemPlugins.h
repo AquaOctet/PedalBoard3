@@ -59,7 +59,7 @@ inline constexpr KnownProblemPlugin kKnownProblemPlugins[] = {
     // process during the plugin's construction in scan. Confirmed on
     // macOS 26.4.1 with com.Minimal.current 2.0.1. Reproducible in
     // every host that uses JUCE's in-process scanner.
-    {"Current.vst3", "Minimal Audio Current — pure-virtual call during license refresh"},
+    {"Current.vst3", "Minimal Audio Current \xe2\x80\x94 pure-virtual call during license refresh"},
 
     // Native Instruments Kontakt 7. Asynchronous BusinessAnalytics
     // deinit on a background thread (ni::uret::HttpClient::cancelAndReset
@@ -68,8 +68,8 @@ inline constexpr KnownProblemPlugin kKnownProblemPlugins[] = {
     // successfully. This means JUCE's dead-man's-pedal points at a
     // different plugin by the time the abort fires, so file-based
     // protection can't catch it.
-    {"Kontakt.vst3", "Native Instruments Kontakt — async destructor crash on Thread 30"},
-    {"Kontakt 7.vst3", "Native Instruments Kontakt 7 — async destructor crash on Thread 30"},
+    {"Kontakt.vst3", "Native Instruments Kontakt \xe2\x80\x94 async destructor crash on Thread 30"},
+    {"Kontakt 7.vst3", "Native Instruments Kontakt 7 \xe2\x80\x94 async destructor crash on Thread 30"},
 };
 
 } // namespace pedalboard3::engine

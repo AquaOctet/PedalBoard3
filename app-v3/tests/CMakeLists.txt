@@ -165,3 +165,11 @@ target_compile_definitions(pb3_smoke_tests PRIVATE
 )
 
 catch_discover_tests(pb3_smoke_tests)
+
+# Source check, not a unit test (#159): no raw non-ASCII bytes in string
+# literals, which juce::String(const char*) reads as ASCII. Linux and macOS
+# run it; the sources are the same on Windows.
+if(UNIX)
+    add_test(NAME "source: string literals are ASCII (escape UTF-8 bytes)"
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/check-utf8-literals.sh")
+endif()
