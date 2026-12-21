@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Pedalboard 3
+GenericName=Plugin Host
+Comment=Play live through a chain of VST3 plugins
+Exec=pedalboard3
+Icon=pedalboard3
+Terminal=false
+Categories=AudioVideo;Audio;
+Keywords=VST;VST3;plugin;host;guitar;effects;live;
+StartupWMClass=Pedalboard 3

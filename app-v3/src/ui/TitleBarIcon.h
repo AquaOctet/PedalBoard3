@@ -25,8 +25,9 @@ constexpr TitleBarTone titleBarToneFor(bool appsUseLightTheme, bool colorPrevale
     return (appsUseLightTheme && !colorPrevalence) ? TitleBarTone::Light : TitleBarTone::Dark;
 }
 
-// The small icon in the top-left corner of the main window's title bar
-// (Windows only; a no-op elsewhere).
+// The main window's own icon: on Windows the small one in the title bar's
+// corner, on Linux the window icon the taskbar shows too (#162), and nothing
+// on macOS.
 //
 // Windows draws two icons for a window from two different places: the title
 // bar's corner takes ICON_SMALL, while the taskbar and Alt+Tab take ICON_BIG
@@ -37,8 +38,9 @@ constexpr TitleBarTone titleBarToneFor(bool appsUseLightTheme, bool colorPrevale
 // Which is why this does not go through juce::DocumentWindow::setIcon: that
 // sets both, so the taskbar would lose the colour icon too.
 //
-// macOS has no title-bar icon at all, and a Linux window manager draws the
-// taskbar from the same window icon, so neither has anything to set here.
+// macOS has no title-bar icon at all. A Linux window manager draws the taskbar
+// and the title bar from the same window icon, so there it is the full-colour
+// app icon (resources/icons/linux/hicolor) instead.
 class TitleBarIcon
 {
 public:
