@@ -1,5 +1,7 @@
 #include "AudioEngine.h"
 
+#include "../platform/VirtualMic.h"
+
 namespace pedalboard3::engine
 {
 
@@ -35,6 +37,8 @@ AudioEngine::Result AudioEngine::initialise(const juce::XmlElement* savedState)
 
     if (deviceManager_.getCurrentAudioDevice() != nullptr)
         lastGoodState_ = deviceManager_.createStateXml();
+
+    linkVirtualMic();
 
     // Retain the message so the UI can surface WHY audio is silent; the
     // returned Result is otherwise the only carrier and callers drop it.
@@ -75,6 +79,7 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster*)
     {
         // Working: remember this, it is what we put back later.
         lastGoodState_ = deviceManager_.createStateXml();
+        linkVirtualMic();
         return;
     }
 
@@ -108,6 +113,7 @@ bool AudioEngine::reopenRememberedDevice()
     {
         lastInitError_.clear();
         lastGoodState_ = deviceManager_.createStateXml();
+        linkVirtualMic();
         deviceRecoveredBroadcaster_.sendChangeMessage();
     }
     else if (err.isNotEmpty())
@@ -115,6 +121,29 @@ bool AudioEngine::reopenRememberedDevice()
         lastInitError_ = err;
     }
     return open;
+}
+
+void AudioEngine::linkVirtualMic()
+{
+    auto* device = deviceManager_.getCurrentAudioDevice();
+    if (device == nullptr || device->getTypeName() != "JACK")
+    {
+        virtualMicLinkedFor_.clear();
+        return;
+    }
+
+    // Change broadcasts come often and most change nothing; opening a JACK
+    // client for each would be waste. A new device object, a different device
+    // or a different pair of outputs is what needs linking again. JACK drops a
+    // client's links when it goes, so a reopened device always counts as new.
+    const auto active = device->getActiveOutputChannels();
+    const auto identity = juce::String::toHexString(reinterpret_cast<juce::pointer_sized_int>(device));
+    const auto key = device->getName() + "|" + active.toString(2) + "|" + identity;
+    if (key == virtualMicLinkedFor_)
+        return;
+
+    virtualMicLinkedFor_ = key;
+    platform::linkVirtualMic(platform::planVirtualMicLinks(platform::kOwnJackClient, active));
 }
 
 void AudioEngine::setMasterMuted(bool shouldMute)

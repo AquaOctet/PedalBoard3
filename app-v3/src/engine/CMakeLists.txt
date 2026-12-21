@@ -124,6 +124,16 @@ else()
     target_sources(pb3_engine_core PRIVATE ../platform/CrashGuard_none.cpp)
 endif()
 
+# "Pedalboard OUT" (#163): the plan is portable and tested everywhere; making
+# the links needs a JACK server, which only the Linux build talks to.
+target_sources(pb3_engine_core PRIVATE ../platform/VirtualMic.h ../platform/VirtualMic.cpp)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(pb3_engine_core PRIVATE ../platform/VirtualMic_linux.cpp)
+    target_link_libraries(pb3_engine_core PRIVATE ${CMAKE_DL_LIBS})
+else()
+    target_sources(pb3_engine_core PRIVATE ../platform/VirtualMic_none.cpp)
+endif()
+
 # The memory readout's platform half (#118): the process resident set, asked
 # for once a second by the top bar's MEM meter. It lives with the engine
 # rather than the UI so the smoke tests can link it without a window.

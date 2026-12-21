@@ -137,9 +137,10 @@ offers -- but the virtual cable is.
 
 - **macOS**: [BlackHole](https://github.com/ExistentialAudio/BlackHole) is the
   usual free choice and needs no kernel extension.
-- **Linux**: PipeWire and JACK route application to application natively, so no
-  cable is needed. Note that `JUCE_JACK` is not currently enabled in our
-  builds, so only ALSA devices appear in the SEND list.
+- **Linux**: no cable and no send needed. `install.sh` creates **Pedalboard
+  OUT**, an input other applications can pick, and on the JACK driver the board
+  feeds it directly: one PipeWire graph, one clock, no added latency (#163).
+  Leave SEND off; on Linux it only plays the board a second time.
 
 Neither has been through the hardware testing the Windows path above has.
 
