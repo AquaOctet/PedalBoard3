@@ -227,12 +227,16 @@ public:
 
     void refresh()
     {
-        // DocumentWindow::setIcon hands the image to the peer, which JUCE's X11
-        // peer publishes as _NET_WM_ICON; a new peer (a move between desktops)
-        // needs it again, which is what refresh() is for.
-        const auto icon = juce::ImageCache::getFromMemory(pb3tray::pedalboard3_png, pb3tray::pedalboard3_pngSize);
-        if (auto* documentWindow = dynamic_cast<juce::DocumentWindow*>(&window_))
-            documentWindow->setIcon(icon);
+        // The peer's setIcon is the one JUCE's X11 peer publishes as
+        // _NET_WM_ICON. DocumentWindow::setIcon is not: it only feeds the title
+        // bar JUCE draws itself, and this window uses the native one. A new
+        // peer (a move between desktops) needs it again, which is what
+        // refresh() is for.
+        auto* peer = window_.getPeer();
+        if (peer == nullptr)
+            return;
+
+        peer->setIcon(juce::ImageCache::getFromMemory(pb3tray::pedalboard3_png, pb3tray::pedalboard3_pngSize));
     }
 
 private:
