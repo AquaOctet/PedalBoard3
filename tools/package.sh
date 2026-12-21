@@ -2,7 +2,8 @@
 # Pedalboard 3 - the macOS and Linux packages, made from a release build (#88).
 #
 #   macOS: Pedalboard3-<version>-macos-universal.zip  the .app (the scanner helper is inside it)
-#   Linux: Pedalboard3-<version>-linux-x64.tar.gz     the app and the scanner helper
+#   Linux: Pedalboard3-<version>-linux-x64.tar.gz     the app, the scanner helper, and an
+#                                                     app-menu entry with its icons (install.sh)
 # Each also holds the third-party licences and, when there are some, the release
 # notes. The Windows packages are tools/package.ps1.
 #
@@ -55,6 +56,13 @@ else
         [ -x "$bin/$exe" ] || { echo "Missing $bin/$exe. Build $build first." >&2; exit 1; }
         cp "$bin/$exe" "$stage/"
     done
+    # The app menu entry and its icons (#162): install.sh puts both under the
+    # user's ~/.local/share, pointing the entry at wherever this folder lives.
+    cp installer/linux/pedalboard3.desktop "$stage/"
+    cp installer/linux/install.sh "$stage/"
+    chmod +x "$stage/install.sh"
+    mkdir -p "$stage/icons"
+    cp -R app-v3/resources/icons/linux/hicolor "$stage/icons/"
 fi
 
 # The app's own licence (AGPLv3) and what everything else is under. Shipping

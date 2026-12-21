@@ -1,8 +1,10 @@
 #include "TitleBarIcon.h"
 
-#if JUCE_WINDOWS
+#if JUCE_WINDOWS || JUCE_LINUX
 #include "Pb3TrayIcons.h"
+#endif
 
+#if JUCE_WINDOWS
 #include <windows.h>
 
 #include <map>
@@ -212,11 +214,43 @@ void TitleBarIcon::refresh()
     impl_->refresh();
 }
 
+#elif JUCE_LINUX
+
+// A Linux window manager takes the title bar's corner AND the taskbar entry
+// from the one window icon (_NET_WM_ICON), so this is the full-colour app icon,
+// not Windows' single-colour corner drawing. Without it the taskbar shows a
+// blank tile and a minimised window looks gone (#162).
+class TitleBarIcon::Impl
+{
+public:
+    explicit Impl(juce::Component& window) : window_(window) { refresh(); }
+
+    void refresh()
+    {
+        // DocumentWindow::setIcon hands the image to the peer, which JUCE's X11
+        // peer publishes as _NET_WM_ICON; a new peer (a move between desktops)
+        // needs it again, which is what refresh() is for.
+        const auto icon = juce::ImageCache::getFromMemory(pb3tray::pedalboard3_png, pb3tray::pedalboard3_pngSize);
+        if (auto* documentWindow = dynamic_cast<juce::DocumentWindow*>(&window_))
+            documentWindow->setIcon(icon);
+    }
+
+private:
+    juce::Component& window_;
+};
+
+TitleBarIcon::TitleBarIcon(juce::Component& window) : impl_(std::make_unique<Impl>(window)) {}
+
+TitleBarIcon::~TitleBarIcon() = default;
+
+void TitleBarIcon::refresh()
+{
+    impl_->refresh();
+}
+
 #else
 
-// macOS draws no title-bar icon, and a Linux window manager takes the title
-// bar and the taskbar from the same window icon, so there is nothing here to
-// set that would not also change the taskbar.
+// macOS draws no title-bar icon; the Dock takes the bundle's.
 class TitleBarIcon::Impl
 {
 };

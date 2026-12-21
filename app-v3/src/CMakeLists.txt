@@ -55,6 +55,9 @@ juce_add_binary_data(pb3_ui_tray_icons
         # out of one itself and these are the files the set ships.
         ${PB3_ICON_DIR}/windows/tray-black.ico
         ${PB3_ICON_DIR}/windows/tray-white.ico
+        # The main window's icon on Linux (ui/TitleBarIcon.cpp, #162): the
+        # window manager draws the taskbar entry and the title bar from it.
+        ${PB3_ICON_DIR}/linux/hicolor/256x256/apps/pedalboard3.png
 )
 
 # The mockup's fonts (UI chrome plan 2026-09-13-002, KD1): Barlow Semi Condensed,
