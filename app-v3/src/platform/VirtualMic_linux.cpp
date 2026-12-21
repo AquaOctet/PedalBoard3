@@ -23,26 +23,33 @@ struct Jack
     PortByName portByName{};
     Connect connect{};
 
+    bool complete() const
+    {
+        if (clientOpen == nullptr || clientClose == nullptr)
+            return false;
+        return portByName != nullptr && connect != nullptr;
+    }
+
+    static Jack load()
+    {
+        Jack j;
+        void* lib = dlopen("libjack.so.0", RTLD_LAZY | RTLD_LOCAL);
+        if (lib == nullptr)
+            lib = dlopen("libjack.so", RTLD_LAZY | RTLD_LOCAL);
+        if (lib == nullptr)
+            return j;
+
+        j.clientOpen = reinterpret_cast<ClientOpen>(dlsym(lib, "jack_client_open"));
+        j.clientClose = reinterpret_cast<ClientClose>(dlsym(lib, "jack_client_close"));
+        j.portByName = reinterpret_cast<PortByName>(dlsym(lib, "jack_port_by_name"));
+        j.connect = reinterpret_cast<Connect>(dlsym(lib, "jack_connect"));
+        return j;
+    }
+
     static const Jack* get()
     {
-        static const Jack jack = [] {
-            Jack j;
-            void* lib = dlopen("libjack.so.0", RTLD_LAZY | RTLD_LOCAL);
-            if (lib == nullptr)
-                lib = dlopen("libjack.so", RTLD_LAZY | RTLD_LOCAL);
-            if (lib == nullptr)
-                return j;
-
-            j.clientOpen = reinterpret_cast<ClientOpen>(dlsym(lib, "jack_client_open"));
-            j.clientClose = reinterpret_cast<ClientClose>(dlsym(lib, "jack_client_close"));
-            j.portByName = reinterpret_cast<PortByName>(dlsym(lib, "jack_port_by_name"));
-            j.connect = reinterpret_cast<Connect>(dlsym(lib, "jack_connect"));
-            return j;
-        }();
-
-        const bool complete = jack.clientOpen != nullptr && jack.clientClose != nullptr &&
-                              jack.portByName != nullptr && jack.connect != nullptr;
-        return complete ? &jack : nullptr;
+        static const Jack jack = load();
+        return jack.complete() ? &jack : nullptr;
     }
 };
 
