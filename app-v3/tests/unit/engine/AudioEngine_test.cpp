@@ -81,3 +81,23 @@ TEST_CASE("AudioEngine: shutdown is idempotent and destructor is safe after it",
     eng.shutdown(); // must not crash
     // Destructor runs at end of scope -- should not double-shutdown.
 }
+
+#if JUCE_LINUX
+// #158: without JUCE_JACK the only Linux device type is ALSA, which on a
+// PipeWire desktop runs at whatever quantum PipeWire picks. JACK is how the
+// board reaches PipeWire at a small buffer. The type is listed whether or not
+// libjack is installed (JUCE dlopens it when scanning), so this holds on a
+// headless runner too.
+TEST_CASE("AudioEngine: Linux builds offer the JACK device type", "[engine][audioengine][linux]")
+{
+#if !JUCE_JACK
+    FAIL("built without JUCE_JACK: configure with PB3_ENABLE_JACK=ON (the default)");
+#endif
+
+    juce::AudioDeviceManager devices;
+    bool hasJack = false;
+    for (auto* type : devices.getAvailableDeviceTypes())
+        hasJack = hasJack || type->getTypeName() == "JACK";
+    REQUIRE(hasJack);
+}
+#endif
