@@ -172,6 +172,11 @@ private:
     bool isMidiEffect_{false};
 
     juce::AudioBuffer<float> dryScratch_;
+    // The plugin's buses can need more channels than the slot's two (a
+    // sidechain, extra outputs): processBlock hands it this, reserved in
+    // prepareToPlay, instead of the slot's buffer (#160).
+    juce::AudioBuffer<float> wide_;
+    int innerChannels_{2};
     juce::MidiBuffer filtered_; // the MIDI channel filter's events; reserved in prepareToPlay
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> dryRamp_;
 
