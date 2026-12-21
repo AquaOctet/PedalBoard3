@@ -3,7 +3,8 @@
 #
 #   macOS: Pedalboard3-<version>-macos-universal.zip  the .app (the scanner helper is inside it)
 #   Linux: Pedalboard3-<version>-linux-x64.tar.gz     the app, the scanner helper, and an
-#                                                     app-menu entry with its icons (install.sh)
+#                                                     app-menu entry with its icons and the
+#                                                     "Pedalboard OUT" input (install.sh)
 # Each also holds the third-party licences and, when there are some, the release
 # notes. The Windows packages are tools/package.ps1.
 #
@@ -60,6 +61,8 @@ else
     # user's ~/.local/share, pointing the entry at wherever this folder lives.
     cp installer/linux/pedalboard3.desktop "$stage/"
     cp installer/linux/install.sh "$stage/"
+    # And the "Pedalboard OUT" virtual microphone it sets up (#163).
+    cp installer/linux/90-pedalboard-out.conf "$stage/"
     chmod +x "$stage/install.sh"
     mkdir -p "$stage/icons"
     cp -R app-v3/resources/icons/linux/hicolor "$stage/icons/"

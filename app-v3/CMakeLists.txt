@@ -254,6 +254,9 @@ target_compile_definitions(pb3_juce_config INTERFACE
     PB3_APP_VERSION="${PB3_VERSION_STRING}"
     # The commit, so a log or a crash report names the build it came from.
     PB3_BUILD_ID="${PB3_BUILD_ID}"
+    # What the board is called in qpwgraph, Helvum or any JACK patchbay, in
+    # place of JUCE's "JUCEJack"; "Pedalboard OUT" links from it by name (#163).
+    "JUCE_JACK_CLIENT_NAME=\"Pedalboard 3\""
     # Plugin-host format selection — drives juce::AudioPluginFormatManager::addDefaultFormats().
     JUCE_PLUGINHOST_VST3=1
     $<$<PLATFORM_ID:Linux>:JUCE_PLUGINHOST_LV2=1>

@@ -135,6 +135,10 @@ private:
     // The device list changed: something was plugged in or unplugged.
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
 
+    // Linux, on the JACK driver: also send the board's main pair to the
+    // "Pedalboard OUT" virtual microphone, when there is one (#163).
+    void linkVirtualMic();
+
     juce::ChangeBroadcaster masterMuteBroadcaster_;
     juce::ChangeBroadcaster deviceRecoveredBroadcaster_;
     juce::ChangeBroadcaster testToneBroadcaster_;
@@ -155,6 +159,10 @@ private:
     // skipped and nothing happens. See reopenRememberedDevice.
     std::unique_ptr<juce::XmlElement> lastGoodState_;
     bool reopening_{false};
+
+    // The device linkVirtualMic last linked, so a broadcast that changed
+    // nothing does not link it again.
+    juce::String virtualMicLinkedFor_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioEngine)
 };
