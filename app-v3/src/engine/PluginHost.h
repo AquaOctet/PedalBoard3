@@ -190,7 +190,9 @@ private:
     juce::KnownPluginList knownList_;
     mutable juce::ReadWriteLock listLock_;
     juce::File userDataFolder_; // see setUserDataFolder
-    juce::StringArray userBlocked_; // createIdentifierString of each, see setUserBlocked
+
+    // createIdentifierString of each plugin the user blocked; see setUserBlocked.
+    juce::StringArray userBlocked_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginHost)
 };

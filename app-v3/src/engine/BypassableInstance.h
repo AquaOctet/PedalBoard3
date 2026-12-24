@@ -185,9 +185,13 @@ private:
     // prepareToPlay, instead of the slot's buffer (#160).
     juce::AudioBuffer<float> wide_;
     int innerChannels_{2};
-    bool takesAudioIn_{true}; // false for a synth with no audio input: processBlock clears for it (#166)
+    // False for a synth with no audio input: processBlock clears for it (#166).
+    bool takesAudioIn_{true};
     juce::MidiBuffer filtered_; // the MIDI channel filter's events; reserved in prepareToPlay
-    juce::MidiBuffer thru_;     // MIDI handed on past a plugin that makes none (#166); reserved in prepareToPlay
+
+    // MIDI handed on past a plugin that makes none (#166); reserved in prepareToPlay.
+    juce::MidiBuffer thru_;
+
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> dryRamp_;
 
     std::atomic<bool> wantBypass_{false};
