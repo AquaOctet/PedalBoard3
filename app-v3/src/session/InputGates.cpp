@@ -24,7 +24,10 @@ InputGates::~InputGates()
 
 void InputGates::apply()
 {
-    midi_.setEnabled(available_(Feature::Midi));
+    const bool wantMidi = available_(Feature::Midi);
+    midi_.setEnabled(wantMidi);
+    if (programChangeHold_)
+        programChangeHold_(wantMidi);
     if (transport_ != nullptr)
         transport_->setEnabled(available_(Feature::Tempo));
 

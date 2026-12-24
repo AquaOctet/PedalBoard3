@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioGraphRuntime.h"
+#include "BoardMidiInput.h"
 #include "SendBus.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -131,6 +132,10 @@ public:
     // Returns true when a device is open afterwards.
     bool reopenRememberedDevice();
 
+    // Keep Program Change away from the board while it switches patches
+    // (#167): on while MIDI control is available. Any thread.
+    void setHoldBackProgramChanges(bool hold) noexcept { boardMidi_.setHoldBackProgramChanges(hold); }
+
 private:
     // The device list changed: something was plugged in or unplugged.
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -144,6 +149,9 @@ private:
     juce::ChangeBroadcaster testToneBroadcaster_;
     juce::AudioDeviceManager deviceManager_;
     juce::AudioProcessorPlayer player_;
+
+    // What the MIDI devices call: it passes their messages on to player_.
+    BoardMidiInput boardMidi_{player_};
     // After deviceManager_ on purpose: the send reuses its device types
     // rather than scanning every driver again, so it needs it constructed.
     SendBus sendBus_{deviceManager_};

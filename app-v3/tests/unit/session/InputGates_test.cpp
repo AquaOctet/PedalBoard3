@@ -9,6 +9,7 @@
 #include "session/InputGates.h"
 
 #include <array>
+#include <vector>
 
 using namespace pedalboard3;
 using session::Feature;
@@ -51,6 +52,20 @@ TEST_CASE("InputGates: MIDI input runs only while MIDI is available", "[session]
 
     rig.set(Feature::Midi, false);
     REQUIRE_FALSE(rig.midi.isEnabled());
+}
+
+TEST_CASE("InputGates: Program Change is held back from the board exactly while MIDI control is available",
+          "[session][features][midi-input]")
+{
+    Rig rig;
+    std::vector<bool> told;
+    rig.gates.setProgramChangeHold([&told](bool hold) { told.push_back(hold); });
+
+    rig.gates.apply();
+    rig.set(Feature::Midi, true);
+    rig.set(Feature::Midi, false);
+
+    REQUIRE(told == std::vector<bool>{false, true, false});
 }
 
 TEST_CASE("InputGates: the OSC listener binds only while OSC is available, and closes its port when it's not",

@@ -47,6 +47,12 @@ public:
     // and the transport pauses.
     void setTransport(TransportCommands* transport) noexcept { transport_ = transport; }
 
+    // Told on every apply() whether Program Change switches patches, which it
+    // does while MIDI is available (#167). The engine then keeps it away from
+    // the board, so a synth doesn't also change its preset.
+    using ProgramChangeHold = std::function<void(bool)>;
+    void setProgramChangeHold(ProgramChangeHold hold) { programChangeHold_ = std::move(hold); }
+
 private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override { apply(); }
 
@@ -57,6 +63,7 @@ private:
     OscConfig oscConfig_;
     juce::String oscError_;
     TransportCommands* transport_ = nullptr;
+    ProgramChangeHold programChangeHold_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(InputGates)
 };

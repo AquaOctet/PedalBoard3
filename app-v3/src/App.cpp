@@ -149,6 +149,9 @@ void App::initialise(const juce::String& /*commandLine*/)
         *oscServer,
         [this] { return std::make_pair(preferences->getOscPort(), preferences->getOscMulticastAddress()); });
     inputGates->setTransport(transportCommands.get());
+    // Program Change switches patches while MIDI control is on, so the board
+    // doesn't get it then (#167).
+    inputGates->setProgramChangeHold([this](bool hold) { engine->setHoldBackProgramChanges(hold); });
     inputGates->apply();
 
     persister = std::make_unique<session::PreferencesPersister>(
