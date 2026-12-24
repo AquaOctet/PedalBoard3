@@ -65,13 +65,13 @@ inline juce::String notFound()
 {
     return "Not found: install it, or scan for plugins";
 }
-inline juce::String instrument()
-{
-    return "Instruments aren't supported yet";
-}
 inline juce::String blocked()
 {
     return "Blocked: it crashed a plugin scan";
+}
+inline juce::String blockedByUser()
+{
+    return "Blocked: unblock it in the plugin browser";
 }
 inline juce::String failedToLoad(const juce::String& why)
 {
@@ -139,7 +139,7 @@ bool isNodeSafeForChain(const engine::PluginHost& host, const PatchNode& node);
 
 // Find every plugin node of every patch in `bank` in the scanned list (M5 U3,
 // plan KD3), by ID through PluginHost::resolve, and adopt the scanned
-// description. A node that isn't there, or is an instrument or blocked, gets a
+// description. A node that isn't there, or is blacklisted or user-blocked, gets a
 // missingReason instead: it builds as a pass-through placeholder that keeps its
 // identity and state, and it's never loaded from a path. The restore and open
 // paths run this, then dropUnsafeNodes, before any patch can go live (every
@@ -148,7 +148,7 @@ bool isNodeSafeForChain(const engine::PluginHost& host, const PatchNode& node);
 int resolvePluginNodes(PatchBank& bank, const engine::PluginHost& host);
 
 // How many plugin nodes in `bank` aren't matched to a scanned plugin: read from a
-// board (an identity, no file) and not found, blocked or an instrument when
+// board (an identity, no file) and not found or blocked when
 // resolvePluginNodes last ran. A plugin scan that brings the count down has
 // plugins for the open board to load (TransportBar's rescan).
 int unresolvedNodeCount(const PatchBank& bank);

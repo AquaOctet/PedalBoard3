@@ -14,9 +14,9 @@ namespace pedalboard3::engine
 
 // Parse a <PB3_SCAN_RESULT> XML tree (the helper's result: one <PLUGIN> child
 // per discovered descriptor) into descriptions, instruments included (M5 U6,
-// plan KD8). An instrument is kept in the known list and left out of the
-// effects-only pickers (PluginHost::getKnownEffects), rather than having its
-// file blacklisted as though it had crashed.
+// plan KD8). An instrument is kept in the known list like any other plugin
+// (and offered for adding since #166), rather than having its file
+// blacklisted as though it had crashed.
 //
 // Free function (not a private method) so it is unit-testable without
 // spawning the helper subprocess — parseHelperOutput calls it on the root.
@@ -81,7 +81,7 @@ public:
     enum class Outcome
     {
         Found,           // effect plugins: added
-        Instrument,      // only instruments: added, and left out of the effect lists
+        Instrument,      // only instruments: added like any other plugin (#166)
         NotAPlugin,      // the helper found nothing it could load: blacklisted
         Crashed,         // the helper died, a plugin crashing it: blacklisted
         TimedOut,        // the helper hung past its budget, and was killed: blacklisted

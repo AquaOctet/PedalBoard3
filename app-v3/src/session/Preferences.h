@@ -187,6 +187,17 @@ public:
     juce::StringArray getRecentPlugins();
     void setRecentPlugins(const juce::StringArray& ids);
 
+    // Plugins the user blocked (#166), as PluginDescription identifier
+    // strings; engine::PluginHost::setUserBlocked holds the live set.
+    juce::StringArray getBlockedPlugins();
+    void setBlockedPlugins(const juce::StringArray& identifiers);
+
+    // The paths the shipped known-problem list has already blacklisted once
+    // (#166), so a plugin the user takes off the blacklist stays off. See
+    // engine::PluginHost::applyKnownProblemBlacklist.
+    juce::StringArray getKnownProblemPathsApplied();
+    void setKnownProblemPathsApplied(const juce::StringArray& paths);
+
     // File > Open Recent (#30): full paths of the banks last opened or saved,
     // newest first (session/BoardFiles.h keeps the list).
     juce::StringArray getRecentFiles();

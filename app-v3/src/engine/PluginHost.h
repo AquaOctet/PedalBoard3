@@ -59,33 +59,31 @@ public:
     // can iterate safely while a concurrent scan adds to the live list.
     juce::Array<juce::PluginDescription> getKnownPlugins() const;
 
-    // Subset of getKnownPlugins() filtered to audio-effect plugins only —
-    // entries with PluginDescription::isInstrument == false.
-    //
-    // v3.0 ships as an effect-rack host (master plan §4.2.D — "live
-    // performance effect chain"). Instrument plugins (Kontakt, Diva,
-    // Massive X, etc.) live in DAWs; routing MIDI into them is a
-    // Phase 4 concern (MidiRouter), and many of them have heavy
-    // license-check / online-refresh code in their constructors that's
-    // exactly the failure mode the user has hit on Current.vst3 and
-    // Kontakt during scan. Filtering instruments out at the chain-
-    // entry point sidesteps both problems for v3.0.
-    //
-    // The Plugin List dialog still shows every scanned plugin (effects
-    // and instruments) so the user can see what's installed; the
-    // filter only applies at the "Add to chain" path. Instruments stay in
-    // the known list (M5 U6, plan KD8) rather than being blacklisted as
-    // though they had crashed.
-    juce::Array<juce::PluginDescription> getKnownEffects() const;
+    // The plugins a user can add: every scanned plugin, effects and instruments
+    // alike (#166), less the ones they have blocked. Instruments were left out
+    // until #166, when hosting them was out of scope and the ones that crash on
+    // construction had no other defence; the crash guard, the out-of-process
+    // scanner, the known-problem list and user blocking now cover that.
+    juce::Array<juce::PluginDescription> getAddablePlugins() const;
+
+    // Plugins the user blocked (#166): kept out of the browser and the Add
+    // Plugin menu, and turned into a placeholder rather than loaded when a
+    // board uses one. Keyed by PluginDescription::createIdentifierString, so
+    // blocking one plugin in a bundle that holds several blocks only that one.
+    // Not persisted here: App loads the set from Preferences, and whoever
+    // changes it saves it back. Message-thread only.
+    void setUserBlocked(const juce::StringArray& identifiers);
+    juce::StringArray getUserBlocked() const;
+    void setBlockedByUser(const juce::PluginDescription& desc, bool blocked);
+    bool isBlockedByUser(const juce::PluginDescription& desc) const;
+
+    // The scanned plugins the user has blocked, for the browser's Blocked list.
+    juce::Array<juce::PluginDescription> getBlockedPlugins() const;
 
     // True if `desc` is safe to construct into a live chain. False for
-    // instruments (v3.0 is effects-only) and for descriptors whose file is
-    // blacklisted (known crash-on-construct, e.g. Current.vst3). Used by
-    // App's saved-patch restore and the .pdl loader to drop nodes BEFORE
-    // createInstance: the known-problem floor only guards the scan path, so
-    // the restore/load path — which calls createInstance
-    // directly — would otherwise construct such a plugin unguarded and crash
-    // the host on launch. Message-thread only.
+    // descriptors whose file is blacklisted (known crash-on-construct, e.g.
+    // Current.vst3, or a scan that crashed) and for plugins the user blocked.
+    // Used by
     bool isDescriptorSafeForChain(const juce::PluginDescription& desc) const;
 
     // Find a board's plugin in the scanned list (M5 U3, plan KD3): by format and
@@ -168,16 +166,23 @@ public:
     // refresh, Kontakt's async analytics deinit) — once a crash fires
     // we can't recover, so the only protection is to never open them.
     //
-    // Idempotent: addToBlacklist short-circuits duplicates. Returns
-    // true if any new entries were added (caller can flush prefs to
-    // persist).
+    // Once per path (#166): `alreadyApplied` is the paths an earlier launch
+    // blocked, and those are left alone even when they are no longer on the
+    // blacklist, because the user took them off it in the Plugin List dialog
+    // and that choice has to stick. Returns the paths blocked this time, for
+    // the caller to add to `alreadyApplied` and persist.
     //
     // NOT replaced by the out-of-process PluginScanner (master plan
     // §4.2.A, shipped v3.0): this is the launch-time, pre-construction,
     // path-based floor for plugins that crash before any descriptor
     // exists (which neither scanner can observe). It stays. See
     // engine/KnownProblemPlugins.h for the full rationale.
-    bool applyKnownProblemBlacklist();
+    juce::StringArray applyKnownProblemBlacklist(const juce::StringArray& alreadyApplied = {});
+
+    // The same, for a given list of plugin paths instead of the default search
+    // folders: the part with the decisions in it, which tests can reach.
+    juce::StringArray applyKnownProblemBlacklistTo(const juce::StringArray& candidatePaths,
+                                                   const juce::StringArray& alreadyApplied);
 
 private:
     DiskThread diskThread_; // first, so it outlives nothing that uses it: processors go with Session
@@ -185,6 +190,9 @@ private:
     juce::KnownPluginList knownList_;
     mutable juce::ReadWriteLock listLock_;
     juce::File userDataFolder_; // see setUserDataFolder
+
+    // createIdentifierString of each plugin the user blocked; see setUserBlocked.
+    juce::StringArray userBlocked_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginHost)
 };

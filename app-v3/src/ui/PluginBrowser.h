@@ -43,14 +43,23 @@ juce::String browserDragId(const juce::var& dragDescription);
 bool builtInAvailable(AppContext& ctx, const juce::String& internalType);
 
 // Everything the browser and the Add Plugin menu offer: the built-ins available
-// now, then the scanned effects (PluginHost::getKnownEffects).
+// now, the scanned effects and instruments, and the plugins the user blocked,
+// marked as such (#166).
 std::vector<browser::Entry> browserEntries(AppContext& ctx);
 
+// Block or unblock the plugin behind browser entry `id` ("plugin:<identifier>")
+// and save the choice (#166). A blocked plugin leaves the browser's lists and
+// the Add Plugin menu, and a board that uses it loads a placeholder instead,
+// from the next time the board is opened. Returns false for an id that isn't a
+// scanned plugin.
+bool setBrowserEntryBlocked(AppContext& ctx, const juce::String& id, bool blocked);
+
 // The plugin browser (UI refresh U5): a 256 px right-hand panel with a
-// search box, category chips and the Built-in / Recently used / All effects
-// groups. A double-click adds at the end of the chain; dragging a row onto the
-// canvas adds it where it lands (SignalCanvas is the drop target). The
-// three-bar toggle at the top-right collapses the panel to its strip.
+// search box, category chips and the Built-in / Recently used / Effects /
+// Instruments / Blocked groups. A double-click adds at the end of the chain;
+// dragging a row onto the canvas adds it where it lands (SignalCanvas is the
+// drop target); right-click blocks or unblocks a plugin (#166). The three-bar
+// toggle at the top-right collapses the panel to its strip.
 //
 // Threading: message thread only. Listens to the known plugin list (a scan
 // adds plugins) and to Session (an add refreshes the recents).
@@ -100,6 +109,8 @@ private:
     void scrollBarMoved(juce::ScrollBar*, double) override;
     void updateSticky(); // which heading is pinned, and how far it has been pushed
     void listBoxItemDoubleClicked(int row, const juce::MouseEvent&) override;
+    void listBoxItemClicked(int row, const juce::MouseEvent&) override; // right-click: Block / Unblock
+    void setBlocked(const juce::String& id, bool blocked);
     juce::var getDragSourceDescription(const juce::SparseSet<int>& rowsToDescribe) override;
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
 

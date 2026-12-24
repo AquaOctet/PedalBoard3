@@ -161,7 +161,7 @@ TEST_CASE("PluginScanner: applyScanResults adds effects and instruments, and bla
 
     REQUIRE(added == 2);
     REQUIRE(host.getKnownPlugins().size() == 2);
-    REQUIRE(host.getKnownEffects().size() == 1);
+    REQUIRE(host.getAddablePlugins().size() == 2); // instruments are addable too (#166)
     const auto& blacklist = host.getKnownPluginList().getBlacklistedFiles();
     CHECK(blacklist.contains("/plugins/Bad.vst3"));
     CHECK_FALSE(blacklist.contains("/plugins/Synth.vst3"));
@@ -326,7 +326,7 @@ TEST_CASE("PluginScanner: an effect is found, and an instrument-only bundle is k
 
     scanner.applyScanResults({effect, instrument});
     REQUIRE(host.getKnownPlugins().size() == 2);
-    REQUIRE(host.getKnownEffects().size() == 1);
+    REQUIRE(host.getAddablePlugins().size() == 2); // instruments are addable too (#166)
     REQUIRE(host.getKnownPluginList().getBlacklistedFiles().isEmpty());
 }
 

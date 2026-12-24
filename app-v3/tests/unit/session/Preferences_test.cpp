@@ -117,6 +117,24 @@ TEST_CASE("Preferences: OSC multicast address defaults to empty and round-trips"
     prefs.flush();
 }
 
+TEST_CASE("Preferences: blocked plugins and applied known-problem paths round-trip (#166)", "[session][preferences]")
+{
+    pb3test::TempSettings settings;
+    {
+        session::Preferences prefs(settings.file());
+        REQUIRE(prefs.getBlockedPlugins().isEmpty());
+        REQUIRE(prefs.getKnownProblemPathsApplied().isEmpty());
+
+        prefs.setBlockedPlugins({"VST3-Kontakt 7-1-2", "VST3-Serum 2-3-4"});
+        prefs.setKnownProblemPathsApplied({"/plugins/Current.vst3"});
+        prefs.flush();
+    }
+
+    session::Preferences reopened(settings.file());
+    REQUIRE(reopened.getBlockedPlugins() == juce::StringArray{"VST3-Kontakt 7-1-2", "VST3-Serum 2-3-4"});
+    REQUIRE(reopened.getKnownProblemPathsApplied() == juce::StringArray{"/plugins/Current.vst3"});
+}
+
 TEST_CASE("Preferences: destroying and reconstructing preserves stored values", "[session][preferences]")
 {
     pb3test::TempSettings settings;

@@ -673,16 +673,11 @@ bool TransportBar::canAddPlugin() const
 juce::PopupMenu TransportBar::makeAddPluginMenu(std::optional<juce::Point<float>> position,
                                                 std::optional<session::PatchConnection> insertInto)
 {
-    // Effects-only filter: v3.0 ships as a live-performance effect rack;
-    // instruments are sidestepped per the master-plan scope and to dodge
-    // the heavyweight license/auth crashes that hit Current.vst3 and
-    // Kontakt-class plugins during construction. See
-    // PluginHost::getKnownEffects for the rationale.
-    //
     // The mockup's list (UI chrome U3): an Effects section, each plugin with its
-    // format on the right, then a Built-in section (the Metronome and Looper
-    // only while they're on). Items add through the browser's path, so they
-    // join its recents too.
+    // format on the right, then Instruments (#166) when any are scanned, then
+    // a Built-in section (the Metronome and Looper only while they're on).
+    // Plugins the user blocked are left out. Items add through the browser's
+    // path, so they join its recents too.
     const auto sections = browser::addPluginSections(browserEntries(ctx_));
 
     juce::PopupMenu menu;
@@ -692,9 +687,9 @@ juce::PopupMenu TransportBar::makeAddPluginMenu(std::optional<juce::Point<float>
     // still offered below, so an empty plugin list must NOT block adding.
     if (sections.effects.empty())
     {
-        const auto allKnown = ctx_.pluginHost.getKnownPlugins().size();
-        menu.addItem(juce::PopupMenu::Item(allKnown > 0 ? "(All scanned plugins are instruments)"
-                                                        : "(No effects scanned: open Plugin List)")
+        const bool anyScanned = !ctx_.pluginHost.getKnownPlugins().isEmpty();
+        menu.addItem(juce::PopupMenu::Item(anyScanned ? "(No effects: every scanned effect is blocked or none found)"
+                                                      : "(No plugins scanned: open Plugin List)")
                          .setEnabled(false));
     }
 
@@ -710,6 +705,11 @@ juce::PopupMenu TransportBar::makeAddPluginMenu(std::optional<juce::Point<float>
         }
     };
     addEntries(sections.effects);
+    if (!sections.instruments.empty())
+    {
+        menu.addSectionHeader("Instruments");
+        addEntries(sections.instruments);
+    }
     if (!sections.builtIn.empty())
     {
         menu.addSectionHeader("Built-in");
@@ -774,8 +774,8 @@ void TransportBar::openPluginList()
         }
     }
 
-    // Instruments stay in the known list (M5 U6, plan KD8): the dialog shows
-    // them, and the effect pickers leave them out (PluginHost::getKnownEffects).
+    // Instruments stay in the known list (M5 U6, plan KD8), and since #166 the
+    // browser and the Add Plugin menu offer them too.
 
     if (blacklistChanged)
     {
@@ -912,7 +912,7 @@ public:
             return n;
         };
         const std::pair<Outcome, const char*> reasons[] = {
-            {Outcome::Instrument, "Instruments (kept, left out of the effect lists)"},
+            {Outcome::Instrument, "Instruments (in the Instruments section)"},
             {Outcome::Crashed, "Crashed while scanning (blacklisted)"},
             {Outcome::TimedOut, "Timed out (blacklisted)"},
             {Outcome::NotAPlugin, "Not a plugin (blacklisted)"},
