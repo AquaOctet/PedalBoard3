@@ -41,6 +41,8 @@ Pedalboard 3 doesn't host VST2 or CLAP yet. yabridge bridges those too, into `~/
 
 yabridge starts each plugin with the Wine named by the `WINELOADER` environment variable, or with the `wine` on your `PATH` when that isn't set. To run plugins with a particular Wine, for example a patched build that fixes a plugin's editor, set `WINELOADER` before starting Pedalboard 3. Its scanner inherits it, so scans use the same Wine.
 
+One such build is [audio-wine](https://github.com/AquaOctet/audio-wine), the Wine that Pedalboard 3 is tested with on Linux. It is stock Wine plus a set of yabridge patches: the Direct2D crash that kills Serum 2 when you move WT Pos ([Wine bug 60115](https://bugs.winehq.org/show_bug.cgi?id=60115)), faster editor drawing and text, and fixes for editors that stay black, never repaint or leave a stale image. Its README says how to build it, and its `tools/vst3probe.c` checks whether a single plugin runs under a given Wine, without a host.
+
 A small launcher keeps that in one place. Save it as `~/.local/bin/pedalboard3` and make it executable:
 
 ```sh
