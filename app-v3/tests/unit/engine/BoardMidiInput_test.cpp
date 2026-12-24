@@ -25,7 +25,7 @@ struct Recorder final : juce::MidiInputCallback
 
 void sendAll(BoardMidiInput& input)
 {
-    input.handleIncomingMidiMessage(nullptr, juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100));
+    input.handleIncomingMidiMessage(nullptr, juce::MidiMessage::noteOn(1, 60, 0.8f));
     input.handleIncomingMidiMessage(nullptr, juce::MidiMessage::programChange(1, 5));
     input.handleIncomingMidiMessage(nullptr, juce::MidiMessage::controllerEvent(1, 1, 64));
     input.handleIncomingMidiMessage(nullptr, juce::MidiMessage::programChange(16, 2));
