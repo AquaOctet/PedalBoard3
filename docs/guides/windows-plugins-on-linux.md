@@ -1,0 +1,67 @@
+# Windows plugins on Linux, with yabridge
+
+Pedalboard 3 on Linux hosts VST3 plugins. Most guitar and studio plugins exist only for Windows, and [yabridge](https://github.com/robbert-vdh/yabridge) is what lets a Linux host use them. It runs each plugin in Wine and puts a small Linux VST3 in front of it, so Pedalboard 3 scans and loads it like any other plugin.
+
+Pedalboard 3 needs no setting for this. Once yabridge has made its VST3s in `~/.vst3/yabridge`, a rescan picks them up.
+
+## What you need
+
+- **Wine.** yabridge recommends Wine Staging. On Fedora, `sudo dnf install wine` is enough to start. Other distributions are covered in yabridge's README.
+- **yabridge and yabridgectl.** Unpack the latest release from yabridge's releases page into `~/.local/share/yabridge` and add that folder to your `PATH`. Some distributions package it too, for example the Copr repository on Fedora or the AUR on Arch.
+
+## Steps
+
+1. **Install the plugins with Wine.** Run each Windows installer with Wine, for example `wine ~/Downloads/plugin-setup.exe`, and accept the default folders. VST3s land in `C:\Program Files\Common Files\VST3` inside the Wine prefix, which is `~/.wine` unless you set `WINEPREFIX`.
+
+2. **Tell yabridgectl where they are**, once:
+
+   ```bash
+   yabridgectl add "$HOME/.wine/drive_c/Program Files/Common Files/VST3"
+   ```
+
+   With a different prefix, use its path instead of `~/.wine`.
+
+3. **Make the bridges:**
+
+   ```bash
+   yabridgectl sync
+   ```
+
+   This creates one Linux VST3 per Windows plugin in `~/.vst3/yabridge`. `yabridgectl status` lists what it found and anything it couldn't bridge.
+
+4. **Scan in Pedalboard 3.** Open **Plugins**, then **Rescan Plugins**. Each plugin is loaded in a separate helper to read its details, so a scan of many bridged plugins takes a while, and every rescan loads them all again. Effects appear under **Effects**, synths under **Instruments**.
+
+After you install, update or remove a plugin, run `yabridgectl sync` again and rescan.
+
+## Only VST3
+
+Pedalboard 3 doesn't host VST2 or CLAP yet. yabridge bridges those too, into `~/.vst/yabridge` and `~/.clap/yabridge`, but Pedalboard 3 won't see them. Install the VST3 version of each plugin. A Pedalboard 2 board that used VST2 plugins opens with them missing; swap in the VST3 versions.
+
+## Using your own Wine build
+
+yabridge starts each plugin with the Wine named by the `WINELOADER` environment variable, or with the `wine` on your `PATH` when that isn't set. To run plugins with a particular Wine, for example a patched build that fixes a plugin's editor, set `WINELOADER` before starting Pedalboard 3. Its scanner inherits it, so scans use the same Wine.
+
+A small launcher keeps that in one place. Save it as `~/.local/bin/pedalboard3` and make it executable:
+
+```sh
+#!/bin/sh
+# Plugins run with this Wine.
+export WINELOADER=/path/to/your/wine/bin/wine
+exec "$HOME/Applications/Pedalboard3-<version>-linux-x64/Pedalboard 3" "$@"
+```
+
+`install.sh` points the app-menu entry at the app itself. To start from the menu with your launcher, change the `Exec=` line in `~/.local/share/applications/pedalboard3.desktop` to the launcher's path. Do it again after running `install.sh`.
+
+Run the prefix only with the Wine version that created it. Wine updates a prefix to whatever version opens it, and moving it back and forth between versions can break plugins.
+
+## NVIDIA and native plugins
+
+On an NVIDIA card, some native Linux plugins crash when they open their editor, because they ask for a graphics display without saying which kind. Setting `EGL_PLATFORM=x11` before starting Pedalboard 3, for example in the launcher above, avoids it. Bridged Windows plugins aren't affected.
+
+## When something goes wrong
+
+- **A plugin is missing after a rescan.** Check `yabridgectl status`: it should list the plugin as synced. Then check that its `.vst3` is in `~/.vst3/yabridge`.
+- **A plugin crashed the scan.** Pedalboard 3 puts it on the scan's blacklist and carries on, and the scan summary says so. A few plugins known to crash a scan are skipped from the start.
+- **A plugin works but you don't want it in the list.** Right-click it in the plugin browser and choose **Block**. Blocked plugins move to their own section, where you can unblock them.
+- **A plugin crashes while playing.** It turns into a placeholder and the rest of the board keeps playing. To see why, start Pedalboard 3 from a terminal with `YABRIDGE_DEBUG_LEVEL=1` and read yabridge's messages.
+- **The editor is blank or slow.** Usually this is Wine, not Pedalboard 3. Try a newer Wine Staging, or check whether the plugin has a known issue in yabridge's README.
