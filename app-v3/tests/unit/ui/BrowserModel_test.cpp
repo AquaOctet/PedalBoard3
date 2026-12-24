@@ -55,7 +55,7 @@ TEST_CASE("BrowserModel: chips are All, Built-in, then the plugins' categories A
     REQUIRE(chips == juce::StringArray{"All", "Built-in", "Distortion", "EQ", "Reverb"});
 }
 
-TEST_CASE("BrowserModel: with no filter, the groups are Built-in, Recently used and All effects", "[ui][browser]")
+TEST_CASE("BrowserModel: with no filter, the groups are Built-in, Recently used and Effects", "[ui][browser]")
 {
     const juce::StringArray recents{"plugin:pq", "internal:VuMeterProcessor"};
     const auto groups = browser::groupsFor(sampleEntries(), recents, {}, browser::kAllChip);
@@ -64,8 +64,53 @@ TEST_CASE("BrowserModel: with no filter, the groups are Built-in, Recently used 
     REQUIRE(namesOf(groups[0]) == juce::StringArray{"Level", "VU Meter"});
     REQUIRE(groups[1].title == "Recently used");
     REQUIRE(namesOf(groups[1]) == juce::StringArray{"Pro-Q 3", "VU Meter"}); // in recents order
-    REQUIRE(groups[2].title == "All effects");
+    REQUIRE(groups[2].title == "Effects");
     REQUIRE(namesOf(groups[2]) == juce::StringArray{"Decapitator", "Pro-Q 3", "ValhallaRoom"}); // A to Z
+}
+
+TEST_CASE("BrowserModel: instruments get their own group after the effects, and blocked plugins one at the end (#166)",
+          "[ui][browser]")
+{
+    auto entries = sampleEntries();
+    entries.push_back({"plugin:serum", "Serum 2", "Xfer", "VST3", "Instrument", false, true, false});
+    entries.push_back({"plugin:diva", "Diva", "u-he", "VST3", "Instrument", false, true, false});
+    entries.push_back({"plugin:kontakt", "Kontakt 7", "NI", "VST3", "Instrument", false, true, true});
+
+    // A blocked plugin is never a recent, even when it was used before.
+    const juce::StringArray recents{"plugin:kontakt", "plugin:serum"};
+    const auto groups = browser::groupsFor(entries, recents, {}, browser::kAllChip);
+
+    REQUIRE(groups.size() == 5);
+    REQUIRE(groups[1].title == "Recently used");
+    REQUIRE(namesOf(groups[1]) == juce::StringArray{"Serum 2"});
+    REQUIRE(groups[2].title == "Effects");
+    REQUIRE(namesOf(groups[2]) == juce::StringArray{"Decapitator", "Pro-Q 3", "ValhallaRoom"});
+    REQUIRE(groups[3].title == "Instruments");
+    REQUIRE(namesOf(groups[3]) == juce::StringArray{"Diva", "Serum 2"});
+    REQUIRE(groups[4].title == "Blocked");
+    REQUIRE(namesOf(groups[4]) == juce::StringArray{"Kontakt 7"});
+
+    // The Instrument chip finds the instruments, the blocked one included.
+    const auto chip = browser::groupsFor(entries, {}, {}, "Instrument");
+    REQUIRE(chip.size() == 2);
+    REQUIRE(namesOf(chip[0]) == juce::StringArray{"Diva", "Serum 2"});
+    REQUIRE(namesOf(chip[1]) == juce::StringArray{"Kontakt 7"});
+}
+
+TEST_CASE("BrowserModel: the Add Plugin menu has an Instruments section and leaves blocked plugins out (#166)",
+          "[ui][browser]")
+{
+    auto entries = sampleEntries();
+    entries.push_back({"plugin:serum", "Serum 2", "Xfer", "VST3", "Instrument", false, true, false});
+    entries.push_back({"plugin:kontakt", "Kontakt 7", "NI", "VST3", "Instrument", false, true, true});
+    entries.push_back({"plugin:blockedfx", "Broken Verb", "Acme", "VST3", "Reverb", false, false, true});
+
+    const auto sections = browser::addPluginSections(entries);
+    REQUIRE(sections.instruments.size() == 1);
+    REQUIRE(sections.instruments[0].name == "Serum 2");
+    for (const auto& e : sections.effects)
+        REQUIRE_FALSE(e.blocked);
+    REQUIRE(sections.effects.size() == 3);
 }
 
 TEST_CASE("BrowserModel: search matches name or vendor, and a chip keeps its category", "[ui][browser]")

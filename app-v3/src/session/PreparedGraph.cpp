@@ -274,14 +274,10 @@ int resolvePluginNodes(PatchBank& bank, const engine::PluginHost& host)
 
             node.missingReason.clear();
             const auto& hint = node.fileHint.isNotEmpty() ? node.fileHint : node.desc.fileOrIdentifier;
-            if (node.desc.isInstrument)
+            if (const auto found = host.resolve(node.desc, hint))
             {
-                node.missingReason = missingreason::instrument();
-            }
-            else if (const auto found = host.resolve(node.desc, hint))
-            {
-                if (found->isInstrument)
-                    node.missingReason = missingreason::instrument();
+                if (host.isBlockedByUser(*found))
+                    node.missingReason = missingreason::blockedByUser();
                 else if (!host.isDescriptorSafeForChain(*found))
                     node.missingReason = missingreason::blocked();
                 else

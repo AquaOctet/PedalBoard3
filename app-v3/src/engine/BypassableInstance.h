@@ -65,8 +65,16 @@ public:
 
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
-    bool acceptsMidi() const override { return acceptsMidi_; }
-    bool producesMidi() const override { return producesMidi_; }
+    // Every node takes MIDI and hands it on, as far as the graph is concerned
+    // (#166): otherwise JUCE refuses the MIDI connection into and out of any
+    // effect that has no use for MIDI, and a note never reaches a synth placed
+    // after one. processBlock passes MIDI through unchanged for a plugin that
+    // makes none of its own. The cards' MIDI pins ask the inner processor
+    // (Session), so they still show only where MIDI matters (#123).
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return true; }
+    bool innerAcceptsMidi() const noexcept { return acceptsMidi_; }
+    bool innerProducesMidi() const noexcept { return producesMidi_; }
     bool isMidiEffect() const override { return isMidiEffect_; }
     double getTailLengthSeconds() const override { return hasCrashed() ? 0.0 : inner_->getTailLengthSeconds(); }
     int getLatencySamples(); // not override: we compute locally
@@ -177,7 +185,9 @@ private:
     // prepareToPlay, instead of the slot's buffer (#160).
     juce::AudioBuffer<float> wide_;
     int innerChannels_{2};
+    bool takesAudioIn_{true}; // false for a synth with no audio input: processBlock clears for it (#166)
     juce::MidiBuffer filtered_; // the MIDI channel filter's events; reserved in prepareToPlay
+    juce::MidiBuffer thru_;     // MIDI handed on past a plugin that makes none (#166); reserved in prepareToPlay
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> dryRamp_;
 
     std::atomic<bool> wantBypass_{false};

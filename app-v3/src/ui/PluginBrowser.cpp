@@ -56,14 +56,22 @@ std::vector<browser::Entry> browserEntries(AppContext& ctx)
         if (builtInAvailable(ctx, type.typeId))
             entries.push_back(
                 {kInternalPrefix + type.typeId, type.displayName, {}, "Built-in", browser::kBuiltInChip, true});
-    // Effects only (PluginHost::getKnownEffects).
-    for (const auto& desc : ctx.pluginHost.getKnownEffects())
+    // Effects and instruments alike (#166), then the ones the user blocked.
+    const auto add = [&entries](const juce::PluginDescription& desc, bool blocked)
+    {
         entries.push_back({kPluginPrefix + desc.createIdentifierString(),
                            desc.name,
                            desc.manufacturerName,
                            desc.pluginFormatName,
                            browser::chipForCategory(desc.category),
-                           false});
+                           false,
+                           desc.isInstrument,
+                           blocked});
+    };
+    for (const auto& desc : ctx.pluginHost.getAddablePlugins())
+        add(desc, false);
+    for (const auto& desc : ctx.pluginHost.getBlockedPlugins())
+        add(desc, true);
     return entries;
 }
 
@@ -89,13 +97,13 @@ bool addBrowserEntry(AppContext& ctx,
     else if (id.startsWith(kPluginPrefix))
     {
         const auto identifier = id.fromFirstOccurrenceOf(kPluginPrefix, false, false);
-        const auto effects = ctx.pluginHost.getKnownEffects();
+        const auto addable = ctx.pluginHost.getAddablePlugins();
         const auto* desc =
-            std::find_if(effects.begin(),
-                         effects.end(),
+            std::find_if(addable.begin(),
+                         addable.end(),
                          [&identifier](const auto& d) { return d.createIdentifierString() == identifier; });
-        if (desc == effects.end())
-            return false;
+        if (desc == addable.end())
+            return false; // not scanned, or blocked
         ctx.editHistory.addPlugin(*desc, position, insertInto);
     }
     else
@@ -105,6 +113,24 @@ bool addBrowserEntry(AppContext& ctx,
 
     ctx.preferences.setRecentPlugins(browser::pushRecent(ctx.preferences.getRecentPlugins(), id));
     return true;
+}
+
+bool setBrowserEntryBlocked(AppContext& ctx, const juce::String& id, bool blocked)
+{
+    if (!id.startsWith(kPluginPrefix))
+        return false;
+
+    const auto identifier = id.fromFirstOccurrenceOf(kPluginPrefix, false, false);
+    for (const auto& desc : ctx.pluginHost.getKnownPlugins())
+    {
+        if (desc.createIdentifierString() != identifier)
+            continue;
+        ctx.pluginHost.setBlockedByUser(desc, blocked);
+        ctx.preferences.setBlockedPlugins(ctx.pluginHost.getUserBlocked());
+        ctx.preferences.flush();
+        return true;
+    }
+    return false;
 }
 
 juce::String browserDragId(const juce::var& dragDescription)
@@ -359,7 +385,9 @@ void PluginBrowser::paintListBoxItem(int rowNumber, juce::Graphics& g, int width
         g.drawText(row.entry.format, area.removeFromRight(52), juce::Justification::centredRight);
     }
 
-    g.setColour(tokens::fgPrimary);
+    // A blocked plugin is listed so it can be found and unblocked, dimmed
+    // because it can't be added (#166).
+    g.setColour(row.entry.blocked ? tokens::fgMuted : tokens::fgPrimary);
     g.setFont(fonts::ui(14.0f));
     g.drawText(row.entry.name, area.withTrimmedLeft(metrics::kSpaceMd), juce::Justification::centredLeft, true);
 }
@@ -390,8 +418,33 @@ void PluginBrowser::listBoxItemDoubleClicked(int row, const juce::MouseEvent&)
 {
     if (row < 0 || row >= static_cast<int>(rows_.size()) || rows_[static_cast<size_t>(row)].header)
         return;
+    if (rows_[static_cast<size_t>(row)].entry.blocked)
+        return; // right-click unblocks it
     if (addBrowserEntry(ctx_, rows_[static_cast<size_t>(row)].entry.id, std::nullopt) && onDismiss)
         onDismiss();
+}
+
+void PluginBrowser::listBoxItemClicked(int row, const juce::MouseEvent& e)
+{
+    if (!e.mods.isPopupMenu() || row < 0 || row >= static_cast<int>(rows_.size()))
+        return;
+    const auto entry = rows_[static_cast<size_t>(row)].entry;
+    if (rows_[static_cast<size_t>(row)].header || entry.builtIn)
+        return; // nothing to block
+
+    // Blocking doesn't touch a board that is already playing: the plugin keeps
+    // running there until the board is next opened.
+    const bool block = !entry.blocked;
+    const auto label = (block ? "Block " : "Unblock ") + entry.name;
+    juce::PopupMenu menu;
+    menu.addItem(label, [this, id = entry.id, block] { setBlocked(id, block); });
+    menu.showMenuAsync(juce::PopupMenu::Options{}.withMousePosition().withDeletionCheck(*this));
+}
+
+void PluginBrowser::setBlocked(const juce::String& id, bool blocked)
+{
+    if (setBrowserEntryBlocked(ctx_, id, blocked))
+        rebuildEntries();
 }
 
 juce::var PluginBrowser::getDragSourceDescription(const juce::SparseSet<int>& rowsToDescribe)
@@ -401,6 +454,8 @@ juce::var PluginBrowser::getDragSourceDescription(const juce::SparseSet<int>& ro
     const int row = rowsToDescribe[0];
     if (row < 0 || row >= static_cast<int>(rows_.size()) || rows_[static_cast<size_t>(row)].header)
         return {};
+    if (rows_[static_cast<size_t>(row)].entry.blocked)
+        return {}; // can't be added, so can't be dragged
     return kDragPrefix + rows_[static_cast<size_t>(row)].entry.id;
 }
 

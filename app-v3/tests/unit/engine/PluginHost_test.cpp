@@ -48,7 +48,7 @@ TEST_CASE("PluginHost: createInstance with a bogus description returns nullptr +
 }
 
 // -----------------------------------------------------------------------
-// getKnownEffects -- filter instruments out of the chain-add path
+// getAddablePlugins -- everything scanned, less what the user blocked (#166)
 // -----------------------------------------------------------------------
 
 namespace
@@ -69,10 +69,10 @@ juce::PluginDescription makeFakePluginDesc(const juce::String& name, bool isInst
 }
 } // namespace
 
-TEST_CASE("PluginHost: getKnownEffects returns empty when the list is empty", "[engine][plugin-host][effects]")
+TEST_CASE("PluginHost: getAddablePlugins returns empty when the list is empty", "[engine][plugin-host][effects]")
 {
     engine::PluginHost host;
-    REQUIRE(host.getKnownEffects().isEmpty());
+    REQUIRE(host.getAddablePlugins().isEmpty());
 }
 
 TEST_CASE("PluginHost: getKnownPlugins returns a snapshot independent of the live list", "[engine][plugin-host]")
@@ -90,19 +90,24 @@ TEST_CASE("PluginHost: getKnownPlugins returns a snapshot independent of the liv
     REQUIRE(host.getKnownPlugins().size() == 2);
 }
 
-TEST_CASE("PluginHost: isDescriptorSafeForChain gates instruments and blacklisted files",
+TEST_CASE("PluginHost: isDescriptorSafeForChain gates blacklisted files and user-blocked plugins, not instruments",
           "[engine][plugin-host][restore]")
 {
     engine::PluginHost host;
 
     const auto effect = makeFakePluginDesc("SafeEffect", /*isInstrument*/ false);
-    const auto instrument = makeFakePluginDesc("BadSynth", /*isInstrument*/ true);
+    const auto instrument = makeFakePluginDesc("Synth", /*isInstrument*/ true);
+    const auto blocked = makeFakePluginDesc("Blocked", /*isInstrument*/ false);
 
     // A plain effect not on the blacklist is safe to restore into a chain.
     REQUIRE(host.isDescriptorSafeForChain(effect));
 
-    // Instruments are never safe (v3.0 effects-only + heavy ctors).
-    REQUIRE_FALSE(host.isDescriptorSafeForChain(instrument));
+    // So is an instrument, since #166.
+    REQUIRE(host.isDescriptorSafeForChain(instrument));
+
+    // A plugin the user blocked is not (#166).
+    host.setBlockedByUser(blocked, true);
+    REQUIRE_FALSE(host.isDescriptorSafeForChain(blocked));
 
     // A blacklisted effect (known crash-on-construct) is not safe either.
     host.getKnownPluginList().addToBlacklist(effect.fileOrIdentifier);
@@ -174,7 +179,7 @@ TEST_CASE("PluginHost: resolve uses an older board's path only to pick between e
     REQUIRE(host.resolve(saved, "/a/Twin.vst3")->fileOrIdentifier == "/a/Twin.vst3");
 }
 
-TEST_CASE("PluginHost: getKnownEffects filters out PluginDescription::isInstrument", "[engine][plugin-host][effects]")
+TEST_CASE("PluginHost: getAddablePlugins offers instruments alongside effects (#166)", "[engine][plugin-host][effects]")
 {
     engine::PluginHost host;
 
@@ -182,38 +187,51 @@ TEST_CASE("PluginHost: getKnownEffects filters out PluginDescription::isInstrume
     list.addType(makeFakePluginDesc("FakeReverb", /*isInstrument*/ false));
     list.addType(makeFakePluginDesc("FakeSynth", /*isInstrument*/ true));
     list.addType(makeFakePluginDesc("FakeDelay", /*isInstrument*/ false));
+    list.sendSynchronousChangeMessage(); // what every scan path does
 
-    // All three stay in the known list (M5 U6: instruments are kept);
-    // getKnownEffects filters them at read time.
-    const auto all = host.getKnownPlugins();
-    REQUIRE(all.size() == 3);
-
-    const auto effects = host.getKnownEffects();
-    REQUIRE(effects.size() == 2);
-    for (const auto& d : effects)
-    {
-        REQUIRE_FALSE(d.isInstrument);
-        REQUIRE((d.name == "FakeReverb" || d.name == "FakeDelay"));
-    }
+    // Kept, not swept into the blacklist as though it had crashed (M5 U6, plan
+    // KD8), and offered for adding.
+    REQUIRE(list.getBlacklistedFiles().isEmpty());
+    REQUIRE(host.getAddablePlugins().size() == 3);
 }
 
-TEST_CASE("PluginHost: instruments stay in the known list, out of the effect lists and off the blacklist (M5 U6)",
+TEST_CASE("PluginHost: a blocked plugin leaves the addable list and joins the blocked one (#166)",
           "[engine][plugin-host][effects]")
 {
     engine::PluginHost host;
 
     auto& list = host.getKnownPluginList();
-    list.addType(makeFakePluginDesc("FakeReverb", /*isInstrument*/ false));
-    list.addType(makeFakePluginDesc("FakeSynth", /*isInstrument*/ true));
-    list.sendSynchronousChangeMessage(); // what every scan path does
+    const auto reverb = makeFakePluginDesc("FakeReverb", /*isInstrument*/ false);
+    const auto synth = makeFakePluginDesc("FakeSynth", /*isInstrument*/ true);
+    list.addType(reverb);
+    list.addType(synth);
 
-    // Kept, not swept into the blacklist as though it had crashed (plan KD8).
+    host.setBlockedByUser(synth, true);
+    REQUIRE(host.isBlockedByUser(synth));
+    REQUIRE_FALSE(host.isBlockedByUser(reverb));
+    REQUIRE(host.getAddablePlugins().size() == 1);
+    REQUIRE(host.getAddablePlugins()[0].name == "FakeReverb");
+    REQUIRE(host.getBlockedPlugins().size() == 1);
+    REQUIRE(host.getBlockedPlugins()[0].name == "FakeSynth");
+
+    // It stays scanned: unblocking needs no rescan.
     REQUIRE(host.getKnownPlugins().size() == 2);
     REQUIRE(list.getBlacklistedFiles().isEmpty());
 
-    // The pickers and the chain still leave it out.
-    REQUIRE(host.getKnownEffects().size() == 1);
-    REQUIRE_FALSE(host.isDescriptorSafeForChain(makeFakePluginDesc("FakeSynth", /*isInstrument*/ true)));
+    host.setBlockedByUser(synth, false);
+    REQUIRE(host.getAddablePlugins().size() == 2);
+    REQUIRE(host.getBlockedPlugins().isEmpty());
+}
+
+TEST_CASE("PluginHost: the user-blocked set round-trips as identifier strings (#166)", "[engine][plugin-host][effects]")
+{
+    engine::PluginHost host;
+    const auto synth = makeFakePluginDesc("FakeSynth", /*isInstrument*/ true);
+    host.getKnownPluginList().addType(synth);
+
+    host.setUserBlocked({synth.createIdentifierString(), "", synth.createIdentifierString()});
+    REQUIRE(host.getUserBlocked() == juce::StringArray{synth.createIdentifierString()});
+    REQUIRE(host.isBlockedByUser(synth));
 }
 
 // -----------------------------------------------------------------------
@@ -246,8 +264,7 @@ TEST_CASE("PluginHost: applyKnownProblemBlacklist returns false on a bare runner
         }
     }
 
-    const bool added = host.applyKnownProblemBlacklist();
-    REQUIRE_FALSE(added);
+    REQUIRE(host.applyKnownProblemBlacklist().isEmpty());
     REQUIRE(host.getKnownPluginList().getBlacklistedFiles().isEmpty());
 }
 
@@ -270,10 +287,45 @@ TEST_CASE("PluginHost: applyKnownProblemBlacklist is idempotent", "[engine][plug
     host.applyKnownProblemBlacklist();
     REQUIRE(list.getBlacklistedFiles().contains(synthetic));
 
-    // Second call is a pure no-op on the bare-runner path.
-    const bool added = host.applyKnownProblemBlacklist();
-    REQUIRE_FALSE(added);
+    // Second call leaves it there too.
+    host.applyKnownProblemBlacklist();
     REQUIRE(list.getBlacklistedFiles().contains(synthetic));
+}
+
+TEST_CASE("PluginHost: the known-problem list blocks each path once, so unblocking sticks (#166)",
+          "[engine][plugin-host][blacklist]")
+{
+    engine::PluginHost host;
+    auto& list = host.getKnownPluginList();
+    const juce::StringArray paths{"/plugins/Current.vst3", "/plugins/FineReverb.vst3"};
+
+    // First launch: the known-problem plugin is blocked and reported, so the
+    // caller records it; the other is left alone.
+    const auto added = host.applyKnownProblemBlacklistTo(paths, {});
+    REQUIRE(added == juce::StringArray{"/plugins/Current.vst3"});
+    REQUIRE(list.getBlacklistedFiles() == juce::StringArray{"/plugins/Current.vst3"});
+
+    // The user takes it off the blacklist in the Plugin List dialog.
+    list.removeFromBlacklist("/plugins/Current.vst3");
+
+    // Next launch, with the recorded path: it stays off, and nothing is new.
+    REQUIRE(host.applyKnownProblemBlacklistTo(paths, added).isEmpty());
+    REQUIRE(list.getBlacklistedFiles().isEmpty());
+}
+
+TEST_CASE("PluginHost: a known-problem path blacklisted before #166 is recorded, not re-added",
+          "[engine][plugin-host][blacklist]")
+{
+    // An upgrade: earlier versions blacklisted it every launch and kept no
+    // record. It is already on the list, and is reported so the caller records
+    // it from now on.
+    engine::PluginHost host;
+    auto& list = host.getKnownPluginList();
+    list.addToBlacklist("/plugins/Kontakt 7.vst3");
+
+    const juce::StringArray kontakt{"/plugins/Kontakt 7.vst3"};
+    REQUIRE(host.applyKnownProblemBlacklistTo(kontakt, {}) == kontakt);
+    REQUIRE(list.getBlacklistedFiles() == juce::StringArray{"/plugins/Kontakt 7.vst3"});
 }
 
 // ---- Internal (built-in) node factory --------------------------------------

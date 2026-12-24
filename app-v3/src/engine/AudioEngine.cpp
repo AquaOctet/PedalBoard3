@@ -32,6 +32,12 @@ AudioEngine::Result AudioEngine::initialise(const juce::XmlElement* savedState)
     // copies the output the player has just written. Registering a second
     // callback instead would hand it a scratch buffer and send silence.
     deviceManager_.addAudioCallback(&sendBus_.tapFor(player_));
+    // MIDI from every enabled input (Settings > MIDI) reaches the board's MIDI
+    // input, and from it every node on the MIDI pin: what plays an instrument
+    // (#166). An empty identifier means all enabled devices, including ones
+    // enabled later. Control mappings read the same devices on their own path
+    // (control::MidiInputManager), so they are unaffected.
+    deviceManager_.addMidiInputDeviceCallback({}, &player_);
     deviceManager_.addChangeListener(this);
     initialised_ = true;
 
@@ -57,6 +63,7 @@ void AudioEngine::shutdown()
 
     deviceManager_.removeChangeListener(this);
     sendBus_.stop();
+    deviceManager_.removeMidiInputDeviceCallback({}, &player_);
     deviceManager_.removeAudioCallback(&sendBus_.tapFor(player_));
     player_.setProcessor(nullptr);
     deviceManager_.closeAudioDevice();

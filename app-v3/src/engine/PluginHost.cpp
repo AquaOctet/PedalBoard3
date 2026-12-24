@@ -37,14 +37,54 @@ juce::Array<juce::PluginDescription> PluginHost::getKnownPlugins() const
     return knownList_.getTypes();
 }
 
-juce::Array<juce::PluginDescription> PluginHost::getKnownEffects() const
+juce::Array<juce::PluginDescription> PluginHost::getAddablePlugins() const
 {
     const juce::ScopedReadLock sl(listLock_);
     juce::Array<juce::PluginDescription> result;
     for (const auto& desc : knownList_.getTypes())
-        if (!desc.isInstrument)
+        if (!userBlocked_.contains(desc.createIdentifierString()))
             result.add(desc);
     return result;
+}
+
+juce::Array<juce::PluginDescription> PluginHost::getBlockedPlugins() const
+{
+    const juce::ScopedReadLock sl(listLock_);
+    juce::Array<juce::PluginDescription> result;
+    for (const auto& desc : knownList_.getTypes())
+        if (userBlocked_.contains(desc.createIdentifierString()))
+            result.add(desc);
+    return result;
+}
+
+void PluginHost::setUserBlocked(const juce::StringArray& identifiers)
+{
+    const juce::ScopedWriteLock sl(listLock_);
+    userBlocked_ = identifiers;
+    userBlocked_.removeEmptyStrings();
+    userBlocked_.removeDuplicates(false);
+}
+
+juce::StringArray PluginHost::getUserBlocked() const
+{
+    const juce::ScopedReadLock sl(listLock_);
+    return userBlocked_;
+}
+
+void PluginHost::setBlockedByUser(const juce::PluginDescription& desc, bool blocked)
+{
+    const auto id = desc.createIdentifierString();
+    const juce::ScopedWriteLock sl(listLock_);
+    if (blocked)
+        userBlocked_.addIfNotAlreadyThere(id);
+    else
+        userBlocked_.removeString(id);
+}
+
+bool PluginHost::isBlockedByUser(const juce::PluginDescription& desc) const
+{
+    const juce::ScopedReadLock sl(listLock_);
+    return userBlocked_.contains(desc.createIdentifierString());
 }
 
 bool PluginHost::isDescriptorSafeForChain(const juce::PluginDescription& desc) const
@@ -59,19 +99,15 @@ bool PluginHost::isDescriptorSafeForChain(const juce::PluginDescription& desc) c
     if (desc.fileOrIdentifier.isEmpty())
         return false;
 
-    // Instruments are out of scope for v3.0 and frequently crash on
-    // construction (heavy license/online-refresh ctors) — never restore one.
-    if (desc.isInstrument)
-        return false;
-
     // Blacklisted = known crash-on-construct (or a prior scan failure). The
     // restore/load path calls createInstance directly, so we must honour the
-    // blacklist here just as the scanner does.
+    // blacklist here just as the scanner does. Instruments are welcome (#166);
+    // a plugin the user blocked is not.
     const juce::ScopedReadLock sl(listLock_);
     if (knownList_.getBlacklistedFiles().contains(desc.fileOrIdentifier))
         return false;
 
-    return true;
+    return !userBlocked_.contains(desc.createIdentifierString());
 }
 
 std::optional<juce::PluginDescription> PluginHost::resolve(const juce::PluginDescription& saved,
@@ -240,45 +276,46 @@ juce::File PluginHost::getScanInFlightFile() const
     return getCrashedPluginsFile().getSiblingFile("scan_in_flight.txt");
 }
 
-bool PluginHost::applyKnownProblemBlacklist()
+juce::StringArray PluginHost::applyKnownProblemBlacklist(const juce::StringArray& alreadyApplied)
 {
-    const juce::ScopedWriteLock sl(listLock_);
-
-    bool anyAdded = false;
-
-    // Walk every registered format (VST3, AU on macOS, etc.) and ask
-    // it to enumerate plugin paths under its default search path. For
-    // each path, check if the bundle basename matches a known-problem
-    // entry and blacklist it.
+    // Walk every registered format (VST3, AU on macOS, etc.) and ask it to
+    // enumerate plugin paths under its default search path.
+    juce::StringArray candidates;
     for (int i = 0; i < formats_.getNumFormats(); ++i)
     {
         auto* format = formats_.getFormat(i);
         if (format == nullptr)
             continue;
-
         const auto searchPath = format->getDefaultLocationsToSearch();
-        const auto pluginPaths = format->searchPathsForPlugins(searchPath, /*recursive*/ true, /*allowAsync*/ false);
-
-        for (const auto& path : pluginPaths)
-        {
-            const auto basename = juce::File(path).getFileName();
-
-            for (const auto& entry : kKnownProblemPlugins)
-            {
-                if (basename == juce::String(entry.bundleBasename.data(), entry.bundleBasename.size()))
-                {
-                    if (!knownList_.getBlacklistedFiles().contains(path))
-                    {
-                        knownList_.addToBlacklist(path);
-                        anyAdded = true;
-                    }
-                    break;
-                }
-            }
-        }
+        candidates.addArray(format->searchPathsForPlugins(searchPath, /*recursive*/ true, /*allowAsync*/ false));
     }
 
-    return anyAdded;
+    return applyKnownProblemBlacklistTo(candidates, alreadyApplied);
+}
+
+juce::StringArray PluginHost::applyKnownProblemBlacklistTo(const juce::StringArray& candidatePaths,
+                                                           const juce::StringArray& alreadyApplied)
+{
+    const juce::ScopedWriteLock sl(listLock_);
+
+    juce::StringArray added;
+    for (const auto& path : candidatePaths)
+    {
+        if (alreadyApplied.contains(path))
+            continue; // blocked once already; if it's off the list now, the user took it off
+
+        const auto basename = juce::File(path).getFileName();
+        for (const auto& entry : kKnownProblemPlugins)
+        {
+            if (basename != juce::String(entry.bundleBasename.data(), entry.bundleBasename.size()))
+                continue;
+            if (!knownList_.getBlacklistedFiles().contains(path))
+                knownList_.addToBlacklist(path);
+            added.add(path);
+            break;
+        }
+    }
+    return added;
 }
 
 } // namespace pedalboard3::engine

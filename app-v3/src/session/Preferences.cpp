@@ -20,6 +20,8 @@ constexpr auto kAppMappingsKey = "appMappings";
 constexpr auto kKeyMappingsKey = "keyMappings";
 constexpr auto kWindowStateKey = "windowState";
 constexpr auto kRecentPluginsKey = "recentPlugins";
+constexpr auto kBlockedPluginsKey = "blockedPlugins";
+constexpr auto kKnownProblemPathsAppliedKey = "knownProblemPathsApplied";
 constexpr auto kRecentFilesKey = "recentFiles";
 constexpr auto kOscPortKey = "oscPort";
 constexpr auto kOscMulticastAddressKey = "oscMulticastAddress";
@@ -503,6 +505,36 @@ void Preferences::setRecentPlugins(const juce::StringArray& ids)
 {
     if (auto* store = props_.getUserSettings())
         store->setValue(kRecentPluginsKey, ids.joinIntoString("\n"));
+}
+
+juce::StringArray Preferences::getBlockedPlugins()
+{
+    juce::StringArray ids;
+    if (auto* store = props_.getUserSettings())
+        ids = juce::StringArray::fromLines(store->getValue(kBlockedPluginsKey));
+    ids.removeEmptyStrings();
+    return ids;
+}
+
+void Preferences::setBlockedPlugins(const juce::StringArray& identifiers)
+{
+    if (auto* store = props_.getUserSettings())
+        store->setValue(kBlockedPluginsKey, identifiers.joinIntoString("\n"));
+}
+
+juce::StringArray Preferences::getKnownProblemPathsApplied()
+{
+    juce::StringArray paths;
+    if (auto* store = props_.getUserSettings())
+        paths = juce::StringArray::fromLines(store->getValue(kKnownProblemPathsAppliedKey));
+    paths.removeEmptyStrings();
+    return paths;
+}
+
+void Preferences::setKnownProblemPathsApplied(const juce::StringArray& paths)
+{
+    if (auto* store = props_.getUserSettings())
+        store->setValue(kKnownProblemPathsAppliedKey, paths.joinIntoString("\n"));
 }
 
 juce::StringArray Preferences::getRecentFiles()

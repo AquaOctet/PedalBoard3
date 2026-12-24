@@ -186,12 +186,22 @@ TEST_CASE("resolvePluginNodes: finds plugins by ID, and marks the ones it can't 
     list.addType(scanned("EQ", "/scanned/EQ.vst3"));
     list.addType(scanned("Crashy", "/scanned/Crashy.vst3"));
     list.addToBlacklist("/scanned/Crashy.vst3");
+    auto synthScan = scanned("Synth", "/scanned/Synth.vst3");
+    synthScan.isInstrument = true;
+    list.addType(synthScan);
+    const auto muted = scanned("Muted", "/scanned/Muted.vst3");
+    list.addType(muted);
+    host.setBlockedByUser(muted, true);
 
     auto synth = pluginNode(3, "Synth");
     synth.desc.isInstrument = true;
     session::PatchBank bank;
-    bank.patches[0].nodes = {
-        pluginNode(1, "EQ"), pluginNode(2, "Gone"), synth, pluginNode(4, "Crashy"), internalNode(5, "LevelProcessor")};
+    bank.patches[0].nodes = {pluginNode(1, "EQ"),
+                             pluginNode(2, "Gone"),
+                             synth,
+                             pluginNode(4, "Crashy"),
+                             internalNode(5, "LevelProcessor"),
+                             pluginNode(6, "Muted")};
     bank.patches[0].connections = session::linearChainConnections(bank.patches[0].nodes);
 
     REQUIRE(session::resolvePluginNodes(bank, host) == 3);
@@ -199,12 +209,14 @@ TEST_CASE("resolvePluginNodes: finds plugins by ID, and marks the ones it can't 
     REQUIRE(nodes[0].missingReason.isEmpty());
     REQUIRE(nodes[0].desc.fileOrIdentifier == "/scanned/EQ.vst3"); // found by ID, loaded from the scan
     REQUIRE(nodes[1].missingReason == session::missingreason::notFound());
-    REQUIRE(nodes[2].missingReason == session::missingreason::instrument());
+    REQUIRE(nodes[2].missingReason.isEmpty()); // an instrument loads like any plugin (#166)
+    REQUIRE(nodes[2].desc.fileOrIdentifier == "/scanned/Synth.vst3");
     REQUIRE(nodes[3].missingReason == session::missingreason::blocked());
+    REQUIRE(nodes[5].missingReason == session::missingreason::blockedByUser()); // #166
 
     // The placeholders stay in the board: nothing is dropped.
     REQUIRE(session::dropUnsafeNodes(bank, host) == 0);
-    REQUIRE(bank.patches[0].nodes.size() == 5);
+    REQUIRE(bank.patches[0].nodes.size() == 6);
 }
 
 TEST_CASE("resolvePluginNodes: an older board's file= finds its plugin only through the scanned list",

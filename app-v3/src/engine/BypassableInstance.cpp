@@ -163,6 +163,10 @@ BypassableInstance::BypassableInstance(std::unique_ptr<juce::AudioProcessor> inn
 
     // How many channels the plugin's own buses need, at least the slot's two.
     innerChannels_ = juce::jmax(inner_->getTotalNumInputChannels(), inner_->getTotalNumOutputChannels(), 2);
+    // A synth with no audio input writes into a buffer that still holds the
+    // slot's input; one that writes nothing (between notes, or by setting its
+    // silence flags) would pass the guitar straight through (#166).
+    takesAudioIn_ = inner_->getTotalNumInputChannels() > 0;
 
     name_ = inner_->getName();
     acceptsMidi_ = inner_->acceptsMidi();
@@ -200,6 +204,7 @@ void BypassableInstance::prepareToPlay(double sampleRate, int samplesPerBlock)
     if (innerChannels_ > scratchChannels)
         wide_.setSize(innerChannels_, scratchFrames, false, false, true);
     filtered_.ensureSize(kMidiReserveBytes);
+    thru_.ensureSize(kMidiReserveBytes);
 
     // Default watchdog budget: 75% of a block's wall-clock duration. The
     // plugin is allowed to use most of the block, but not all of it — a
@@ -342,9 +347,20 @@ void BypassableInstance::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
     // 2. The plugin, through the crash guard. The MIDI channel filter (0 =
     //    omni) reads the raw bytes into a buffer reserved in prepareToPlay, so
     //    this path doesn't allocate.
+    //
+    //    The graph routes MIDI through every node (acceptsMidi / producesMidi
+    //    are always true, #166), so a node that makes no MIDI of its own hands
+    //    on what came in, unchanged: that is how a note reaches a synth at the
+    //    end of a chain of effects. A plugin that takes no MIDI is given none.
     const int channel = midiChannel_;
+    const bool passThrough = !producesMidi_;
     juce::MidiBuffer* events = &midi;
-    if (channel != 0)
+    if (!acceptsMidi_)
+    {
+        thru_.clear(); // empty: this plugin takes no MIDI, and `midi` passes untouched
+        events = &thru_;
+    }
+    else if (channel != 0)
     {
         filtered_.clear();
         for (const auto meta : midi)
@@ -352,6 +368,14 @@ void BypassableInstance::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
                 filtered_.addEvent(meta.data, meta.numBytes, meta.samplePosition);
         events = &filtered_;
     }
+    else if (passThrough)
+    {
+        // The plugin reads `midi` directly and may clear it on the way out;
+        // keep a copy to hand on. Reserved in prepareToPlay, so no allocation.
+        thru_.clear();
+        thru_.addEvents(midi, 0, -1, 0);
+    }
+    const bool restoreThru = passThrough && events == &midi;
 
     // A plugin whose buses need more channels than the slot has (a sidechain,
     // extra outputs) gets a buffer as wide as its buses: our channels copied
@@ -368,6 +392,9 @@ void BypassableInstance::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
         audio = &wide_;
     }
 
+    if (!takesAudioIn_)
+        audio->clear();
+
     ProcessCall call{inner_.get(), audio, events, false};
     if (const auto fault = run(call); fault != platform::Fault::None)
     {
@@ -375,13 +402,17 @@ void BypassableInstance::processBlock(juce::AudioBuffer<float>& buffer, juce::Mi
         markCrashed(fault);
         for (int ch = 0; ch < numChannels; ++ch)
             buffer.copyFrom(ch, 0, dryScratch_, ch, 0, numSamples);
+        if (restoreThru)
+            midi.swapWith(thru_);
         blockCountAccum_.fetch_add(1, std::memory_order_relaxed);
         return;
     }
     if (audio != &buffer)
         for (int ch = 0; ch < numChannels; ++ch)
             buffer.copyFrom(ch, 0, wide_, ch, 0, numSamples);
-    if (channel != 0 && producesMidi_)
+    if (restoreThru)
+        midi.swapWith(thru_);
+    else if (channel != 0 && producesMidi_)
         midi.swapWith(filtered_);
 
     // 3. Apply the ramped wet/dry mix. r == 0 -> fully wet (plugin output).

@@ -84,12 +84,22 @@ void App::initialise(const juce::String& /*commandLine*/)
     // neither scanner a result to act on. See engine/KnownProblemPlugins.h.
     // Persist immediately if any new entries were added so a fresh crash
     // later in this session doesn't lose them.
-    if (pluginHost->applyKnownProblemBlacklist())
+    //
+    // Once per path (#166): a path blacklisted at an earlier launch is left
+    // alone, so a user who takes it off the list in the Plugin List dialog
+    // keeps it off.
+    auto applied = preferences->getKnownProblemPathsApplied();
+    if (const auto added = pluginHost->applyKnownProblemBlacklist(applied); !added.isEmpty())
     {
+        applied.addArray(added);
+        preferences->setKnownProblemPathsApplied(applied);
         if (auto xml = pluginHost->createKnownListXml())
             preferences->setKnownPluginList(*xml);
         preferences->flush();
     }
+
+    // The plugins the user blocked (#166).
+    pluginHost->setUserBlocked(preferences->getBlockedPlugins());
 
     session = std::make_unique<session::Session>(*engine, *pluginHost);
     bankDocument = std::make_unique<session::BankDocument>(*session);
@@ -273,7 +283,7 @@ void App::restoreActivePatchIfAny()
     // Cross-check against the plugin host (AC-1.D.3-L), per patch — not only the
     // active one: every slot can become live with one Program Change. Plugins
     // are found in the scanned list by ID (M5 U3); one that isn't there, or is
-    // an instrument or blacklisted (known crash-on-construct), becomes a
+    // blacklisted (known crash-on-construct) or blocked by the user, becomes a
     // pass-through placeholder and never reaches createInstance. Then what
     // can't be built at all is dropped.
     session::resolvePluginNodes(*saved, *pluginHost);
