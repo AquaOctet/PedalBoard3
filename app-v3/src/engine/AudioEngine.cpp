@@ -36,8 +36,9 @@ AudioEngine::Result AudioEngine::initialise(const juce::XmlElement* savedState)
     // input, and from it every node on the MIDI pin: what plays an instrument
     // (#166). An empty identifier means all enabled devices, including ones
     // enabled later. Control mappings read the same devices on their own path
-    // (control::MidiInputManager), so they are unaffected.
-    deviceManager_.addMidiInputDeviceCallback({}, &player_);
+    // (control::MidiInputManager), so they are unaffected. boardMidi_ holds
+    // Program Change back while it switches patches (#167).
+    deviceManager_.addMidiInputDeviceCallback({}, &boardMidi_);
     deviceManager_.addChangeListener(this);
     initialised_ = true;
 
@@ -63,7 +64,7 @@ void AudioEngine::shutdown()
 
     deviceManager_.removeChangeListener(this);
     sendBus_.stop();
-    deviceManager_.removeMidiInputDeviceCallback({}, &player_);
+    deviceManager_.removeMidiInputDeviceCallback({}, &boardMidi_);
     deviceManager_.removeAudioCallback(&sendBus_.tapFor(player_));
     player_.setProcessor(nullptr);
     deviceManager_.closeAudioDevice();

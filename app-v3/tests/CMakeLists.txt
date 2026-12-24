@@ -41,6 +41,7 @@ set(PB3_TEST_SOURCES
     unit/engine/TransportMath_test.cpp
     unit/engine/ScanInMessageLoop_test.cpp
     unit/engine/VirtualMic_test.cpp
+    unit/engine/BoardMidiInput_test.cpp
     unit/session/AppLog_test.cpp
     unit/session/Preferences_test.cpp
     unit/session/PreferencesPersister_test.cpp

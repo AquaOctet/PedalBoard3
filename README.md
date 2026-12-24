@@ -46,7 +46,9 @@ first time.
 
 ## What it does
 
-- **Banks of patches**, switched by Program Change.
+- **Banks of patches**, switched by Program Change. While MIDI control is on,
+  Program Change only switches patches: instruments on the board still get
+  your notes and controllers, but never change their own preset.
 - **MIDI and OSC mappings.** Point a CC, note, program change or pitch bend at
   any plugin parameter, or hit Learn and move the knob. App-wide mappings
   cover things like next and previous patch.
