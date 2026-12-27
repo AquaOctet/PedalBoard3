@@ -65,6 +65,9 @@ first time.
 
 Plugin formats: VST3 everywhere, AU on macOS, LV2 on macOS and Linux. No CLAP
 or VST2 in released builds.
+On Linux, Windows plugins run through yabridge: see
+[Windows plugins on Linux](docs/guides/windows-plugins-on-linux.md), which
+also covers building the patched Wine it's tested with.
 
 ### On a small screen
 
